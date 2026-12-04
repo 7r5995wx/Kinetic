@@ -4,6 +4,22 @@ import RegisterPage from "../page";
 import { AuthProvider } from "@/lib/auth/auth-context";
 import { authApi, ApiError } from "@/lib/api/client";
 
+const mockReplace = vi.fn();
+let mockSearchParams = new URLSearchParams();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: mockReplace,
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+  }),
+  usePathname: () => "/register",
+  useSearchParams: () => mockSearchParams,
+}));
+
 vi.mock("@/lib/api/client", () => {
   class MockApiError extends Error {
     status: number;
@@ -31,6 +47,7 @@ vi.mock("@/lib/api/client", () => {
 describe("RegisterPage Flow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSearchParams = new URLSearchParams();
   });
 
   it("renders registration form", () => {
@@ -99,6 +116,68 @@ describe("RegisterPage Flow", () => {
       expect(
         screen.getByText(/an account with this email address already exists/i)
       ).toBeInTheDocument();
+    });
+  });
+
+  it("redirects to safe internal invitation path after successful registration", async () => {
+    mockSearchParams = new URLSearchParams("redirect=/invitations/tok-abc");
+    vi.mocked(authApi.register).mockResolvedValueOnce({
+      id: "u-2",
+      displayName: "Grace Hopper",
+      email: "grace@example.com",
+      createdAt: "2026-12-04T10:00:00Z",
+    });
+
+    render(
+      <AuthProvider>
+        <RegisterPage />
+      </AuthProvider>
+    );
+
+    fireEvent.change(screen.getByLabelText(/full name/i), {
+      target: { value: "Grace Hopper" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "grace@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: "strongpassword123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/invitations/tok-abc");
+    });
+  });
+
+  it("blocks external open redirect and falls back to /dashboard", async () => {
+    mockSearchParams = new URLSearchParams("redirect=//evil.com/phish");
+    vi.mocked(authApi.register).mockResolvedValueOnce({
+      id: "u-3",
+      displayName: "Ada Lovelace",
+      email: "ada@example.com",
+      createdAt: "2026-12-04T10:00:00Z",
+    });
+
+    render(
+      <AuthProvider>
+        <RegisterPage />
+      </AuthProvider>
+    );
+
+    fireEvent.change(screen.getByLabelText(/full name/i), {
+      target: { value: "Ada Lovelace" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "ada@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: "strongpassword123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/dashboard");
     });
   });
 });

@@ -2,7 +2,7 @@
 
 ## Decision
 
-Kinetic starts as a deployable modular monolith: one Next.js frontend and one Spring Boot backend backed by one PostgreSQL database. It is deliberately not a microservice system. The backend is organized by feature (`identity`, `workspace`, `project`, `task`, `comment`, `activity`, `realtime`) with controller, DTO, service, repository, and domain layers within each feature.
+Kinetic starts as a deployable modular monolith: one Next.js frontend and one Spring Boot backend backed by one PostgreSQL database. It is deliberately not a microservice system. The backend is organized by feature (`identity`, `workspace`, `project`, `task`, `comment`, `activity`, `invitation`, `realtime`) with controller, DTO, service, repository, and domain layers within each feature.
 
 ```text
 Browser ── HTTPS ──> Vercel / Next.js
@@ -24,6 +24,7 @@ The browser never connects directly to PostgreSQL. PostgreSQL records all author
 | task | tasks, ordering, search/filter, optimistic locking | project, workspace |
 | comment | task comments | task, workspace |
 | activity | immutable human-readable activity records | identity, workspace, project, task, comment |
+| invitation | workspace invitations, SHA-256 token lookup, rate limiting, email abstraction | identity, workspace, activity |
 | realtime | authenticated STOMP sessions and event fan-out | workspace authorization, published domain events |
 
 No module reads another module's tables through ad-hoc SQL. Cross-module work uses services or domain events inside the same process. This keeps extraction possible later without paying distributed-systems costs now.

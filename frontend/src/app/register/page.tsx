@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Lock, Mail, User, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { KineticLogo } from "@/components/ui/kinetic-logo";
 import { useAuth } from "@/lib/auth/auth-context";
+import { getSafeRedirectPath } from "@/lib/auth/redirect";
 import { ApiError } from "@/lib/api/client";
 
 export default function RegisterPage() {
@@ -31,13 +32,15 @@ export default function RegisterPage() {
 
   const { register, user } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectUrl = getSafeRedirectPath(searchParams.get("redirect"));
 
-  // If already logged in, redirect to dashboard
+  // If already logged in, redirect to intended safe destination
   React.useEffect(() => {
     if (user) {
-      router.replace("/dashboard");
+      router.replace(redirectUrl);
     }
-  }, [user, router]);
+  }, [user, router, redirectUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -61,7 +64,7 @@ export default function RegisterPage() {
         email: email.trim(),
         password,
       });
-      router.replace("/dashboard");
+      router.replace(redirectUrl);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 409 || err.code === "EMAIL_ALREADY_REGISTERED") {
@@ -222,7 +225,11 @@ export default function RegisterPage() {
               <div className="text-center text-xs text-muted-foreground">
                 Already have an account?{" "}
                 <Link
-                  href="/login"
+                  href={
+                    redirectUrl !== "/dashboard"
+                      ? `/login?redirect=${encodeURIComponent(redirectUrl)}`
+                      : "/login"
+                  }
                   className="font-medium text-foreground underline underline-offset-4 hover:text-primary transition-colors"
                 >
                   Sign in

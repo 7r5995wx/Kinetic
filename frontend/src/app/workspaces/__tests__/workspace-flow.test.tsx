@@ -48,6 +48,14 @@ vi.mock("@/lib/api/client", () => {
       delete: vi.fn(),
       columns: vi.fn(),
     },
+    invitationApi: {
+      list: vi.fn().mockResolvedValue([]),
+      create: vi.fn(),
+      revoke: vi.fn(),
+      resend: vi.fn(),
+      getPublic: vi.fn(),
+      accept: vi.fn(),
+    },
     clearCsrfTokenCache: vi.fn(),
     ApiError: MockApiError,
   };

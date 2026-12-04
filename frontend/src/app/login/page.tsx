@@ -18,6 +18,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { KineticLogo } from "@/components/ui/kinetic-logo";
 import { useAuth } from "@/lib/auth/auth-context";
+import { getSafeRedirectPath } from "@/lib/auth/redirect";
 import { ApiError } from "@/lib/api/client";
 
 export default function LoginPage() {
@@ -31,7 +32,7 @@ export default function LoginPage() {
   const { login, user } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get("redirect") || "/dashboard";
+  const redirectUrl = getSafeRedirectPath(searchParams.get("redirect"));
 
   // If already logged in, redirect to dashboard
   React.useEffect(() => {
@@ -184,7 +185,11 @@ export default function LoginPage() {
               <div className="text-center text-xs text-muted-foreground">
                 Don&apos;t have an account?{" "}
                 <Link
-                  href="/register"
+                  href={
+                    redirectUrl !== "/dashboard"
+                      ? `/register?redirect=${encodeURIComponent(redirectUrl)}`
+                      : "/register"
+                  }
                   className="font-medium text-foreground underline underline-offset-4 hover:text-primary transition-colors"
                 >
                   Create an account

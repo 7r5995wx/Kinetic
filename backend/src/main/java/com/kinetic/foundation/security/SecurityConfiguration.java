@@ -3,6 +3,7 @@ package com.kinetic.foundation.security;
 import com.kinetic.foundation.config.KineticProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -61,6 +62,7 @@ public class SecurityConfiguration {
                                 "/api/v1/auth/login",
                                 "/ws/**"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/invitations/lookup").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)

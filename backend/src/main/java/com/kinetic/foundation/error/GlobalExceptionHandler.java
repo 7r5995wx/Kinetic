@@ -120,6 +120,14 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.CONFLICT, code, message, List.of(), request);
     }
 
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<ApiError> handleRateLimitExceeded(RateLimitExceededException exception, HttpServletRequest request) {
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : "Too many requests. Please try again later.";
+        return response(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", message, List.of(), request);
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> handleUnexpected(Exception exception, HttpServletRequest request) {
         String requestId = RequestIds.from(request);

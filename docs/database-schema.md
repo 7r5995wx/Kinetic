@@ -2,7 +2,7 @@
 
 ## Database rules
 
-PostgreSQL is the durable source of truth. Flyway owns schema history under `backend/src/main/resources/db/migration`; Hibernate validates rather than creates schemas outside local experiments. UUID primary keys, `timestamptz` audit fields, foreign keys, and check constraints are used throughout.
+PostgreSQL is the durable source of truth. Flyway owns schema history under `backend/src/main/resources/db/migration` (with vendor-specific migrations under `backend/src/main/resources/db/vendor/{vendor}`); Hibernate validates rather than creates schemas outside local experiments. UUID primary keys, `timestamptz` audit fields, foreign keys, and check constraints are used throughout.
 
 ## Core relationships
 
@@ -12,6 +12,7 @@ workspaces 1 ── * projects 1 ── * kanban_columns 1 ── * tasks
 users 1 ── * tasks (creator / optional assignee)
 tasks 1 ── * comments; users 1 ── * comments
 workspaces 1 ── * activity_events
+workspaces 1 ── * workspace_invitations; users 1 ── * workspace_invitations (inviter)
 ```
 
 ## Tables
@@ -26,10 +27,11 @@ workspaces 1 ── * activity_events
 | `tasks` | `id`, `project_id`, `column_id`, `title`, `description`, `priority`, nullable `assignee_id`, nullable `due_date`, `position`, `version`, `created_by`, `archived_at`, timestamps. |
 | `task_comments` | `id`, `task_id` (CASCADE), `author_id` (FK users), `content`, timestamps; deterministic `(task_id, created_at, id)` index. |
 | `workspace_activities` | `id`, `workspace_id` (CASCADE), nullable `actor_id` (SET NULL), `type`, `description`, nullable `project_id`, nullable `task_id`, `payload`, `created_at`; deterministic `(workspace_id, created_at DESC, id DESC)` index. |
+| `workspace_invitations` | `id`, `workspace_id` (CASCADE), `invited_by` (FK users), `email`, `email_normalized`, `role` check `ADMIN|MEMBER`, `token_hash` (unique SHA-256), `status` check `PENDING|ACCEPTED|REVOKED|EXPIRED`, `expires_at`, nullable `accepted_at`, nullable `revoked_at`, `version`, timestamps; unique partial index on `(workspace_id, email_normalized)` where `status = 'PENDING'`. |
 
 ## Indexes
 
-Create indexes for every foreign key and query path: membership `(user_id, workspace_id)`, projects `(workspace_id, archived_at)`, columns `(project_id, position)`, tasks `(project_id, column_id, position)`, tasks `(project_id, assignee_id, due_date)`, active tasks `(project_id, archived_at)`, comments `(task_id, created_at)`, and activity `(workspace_id, created_at DESC)`. Add a GIN/trigram index only after choosing the exact PostgreSQL text-search query and measuring its need.
+Create indexes for every foreign key and query path: membership `(user_id, workspace_id)`, projects `(workspace_id, archived_at)`, columns `(project_id, position)`, tasks `(project_id, column_id, position)`, tasks `(project_id, assignee_id, due_date)`, active tasks `(project_id, archived_at)`, comments `(task_id, created_at)`, activity `(workspace_id, created_at DESC)`, and invitations `(token_hash)`, `(workspace_id, created_at DESC, id DESC)`, `(workspace_id, email_normalized)`, and unique partial `(workspace_id, email_normalized) WHERE status = 'PENDING'`. Add a GIN/trigram index only after choosing the exact PostgreSQL text-search query and measuring its need.
 
 ## Integrity and retention
 

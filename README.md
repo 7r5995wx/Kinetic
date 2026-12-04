@@ -80,6 +80,13 @@ Session-based authentication interface with BCrypt password hashing, automatic s
 - **CSV & JSON Export**: Workspace members can download deterministic, workspace-scoped audit trails directly from the workspace UI.
 - **Historical Record Preservation**: Audit log entries are retained even after referenced tasks or projects are deleted.
 
+### Transactional Email Invitations
+- **Secure Token Hashing & Transport**: Invites issue 32-byte cryptographically secure random tokens (`SecureRandom`), with only the SHA-256 hash stored in PostgreSQL. Plaintext tokens are transmitted via JSON request bodies (`POST /api/v1/invitations/lookup` and `POST /api/v1/invitations/accept`) rather than backend URL paths, and are masked in local/test logs.
+- **Role Escalation Protection**: Workspace administrators and owners can invite members with `MEMBER` or `ADMIN` roles; ownership escalation via invitation is strictly forbidden.
+- **Single-Use Lifecycle & Database Uniqueness**: Invitations expire automatically after 7 days and transition to `ACCEPTED`, `REVOKED`, or `EXPIRED` states with optimistic locking (`@Version`) and a database unique constraint on pending invitations per `(workspace_id, email_normalized)`.
+- **Public Rate-Limited Inspection**: Anonymous visitors can verify invitation validity prior to logging in or registering, protected against enumeration by a memory-bounded in-memory sliding window rate limiter (`10 requests / 60 seconds`, capped at 10,000 tracked IPs).
+- **Identity-Matched Redemption**: Acceptance requires an authenticated session matching the invited email address, with open-redirect-safe login/registration flows and UI prompts to switch accounts when logged in as another collaborator.
+
 ---
 
 ## 3. Technology Stack
@@ -91,9 +98,9 @@ Session-based authentication interface with BCrypt password hashing, automatic s
 | **Backend** | Java 21 LTS, Spring Boot 4.1.1 | Modular monolith architecture, domain services, REST controllers |
 | **Security** | Spring Security, BCrypt, CSRF Filter | Session lifecycle management, role authorization, ticket generation |
 | **Real-Time** | Spring WebSocket, STOMP Messaging | Inbound channel interceptor, topic subscriptions, event fan-out |
-| **Persistence** | PostgreSQL 17, Spring Data JPA, Hibernate 6, Flyway | Authoritative ACID relational storage, versioned schema migrations |
+| **Persistence** | PostgreSQL 17, Spring Data JPA, Hibernate 7, Flyway | Authoritative ACID relational storage, versioned schema migrations |
 | **Connection Pool** | HikariCP | Connection pooling tuned for serverless PostgreSQL (`max-pool-size: 5`) |
-| **Testing** | Vitest, React Testing Library, JUnit 5, Testcontainers | Unit, integration, security, and concurrency regression tests |
+| **Testing** | Vitest, React Testing Library, JUnit 5, Spring Boot Test | Unit, integration, security, and concurrency regression tests (H2 locally, PostgreSQL 17 in CI) |
 | **Hosting & CI** | Vercel, Render, Neon, GitHub Actions | Edge hosting, containerized backend, serverless database, CI pipeline |
 
 ---
@@ -145,13 +152,23 @@ flowchart TD
 ### Architectural Decisions
 
 1. **Why a Modular Monolith?**  
-   Avoids distributed transaction complexity, network latency, and operational overhead. Domain modules (`identity`, `workspace`, `project`, `task`, `realtime`) communicate through Java service interfaces within the same process.
+   Avoids distributed transaction complexity, network latency, and operational overhead. Domain modules (`identity`, `workspace`, `project`, `task`, `comment`, `activity`, `invitation`, `realtime`) communicate through Java service interfaces within the same process.
 2. **Why a Same-Origin REST Proxy?**  
    Modern browsers (Safari ITP, Firefox ETP, Chrome Privacy Sandbox) block cross-site third-party cookies by default. In production, Vercel rewrites `/api/v1/*` directly to Render, allowing session cookies to use `SameSite=Lax; Secure; HttpOnly`.
 3. **Why Single-Use WebSocket Tickets?**  
    Because WebSockets connect directly to Render (`wss://.../ws`) to maintain long-lived duplex connections, browser cookies would be treated as cross-site during the handshake. The frontend acquires a 60-second single-use ticket via the same-origin REST API and passes it in the STOMP `CONNECT` frame, where it is validated and immediately purged.
 4. **Why Flyway Migrations?**  
-   Hibernate `ddl-auto` is disabled in production. Flyway executes versioned SQL migrations (`V1__create_users.sql`, `V2__create_workspace_project_and_task_tables.sql`) deterministically on application startup before JPA validation runs.
+   Hibernate `ddl-auto` is set to `validate`. Flyway executes versioned SQL migrations (`V1`–`V5` under `db/migration/` plus vendor-specific `V6` under `db/vendor/{vendor}/`) deterministically on application startup before JPA validation runs.
+
+### Engineering Documentation
+
+Detailed design and protocol specifications live under [`docs/`](docs/):
+- [Architecture Overview](docs/architecture.md)
+- [REST API Contract](docs/api-contract.md)
+- [Database Schema & Migrations](docs/database-schema.md)
+- [Security Architecture](docs/security.md)
+- [Realtime STOMP Contract](docs/realtime-contract.md)
+- [Deployment Topology](docs/deployment.md)
 
 ---
 
@@ -244,7 +261,7 @@ Kinetic is deployed on cloud infrastructure using provider-managed environments:
 | **Frontend Deployment** | Confirmed Live | Accessible at `https://kinetic-nu-one.vercel.app/` |
 | **Backend Liveness** | Confirmed Live | Health check returns HTTP 200 `{"status":"UP"}` |
 | **Same-Origin API Proxy** | Confirmed Live | `https://kinetic-nu-one.vercel.app/api/v1/health` routes to Render |
-| **Database Migrations** | Confirmed Live | Flyway V1 and V2 applied automatically on startup |
+| **Database Migrations** | Confirmed Live | Flyway migrations applied automatically on startup before JPA validation |
 | **Continuous Integration** | Passing | GitHub Actions runs full backend and frontend validation on push |
 | **Production Workflows** | Verified | Registration, session auth, board rendering, and real-time STOMP |
 
@@ -259,9 +276,9 @@ Kinetic is deployed on cloud infrastructure using provider-managed environments:
 The codebase enforces strict test coverage across frontend and backend layers:
 
 ### Backend Testing (JUnit 5 & Spring Boot Test)
-- **79 tests passing** (0 failures, 0 errors).
-- Covers REST API contracts, service-level authorization, sole-owner safety logic, Flyway migrations, and STOMP security interceptors.
-- CI executes all tests against a dedicated PostgreSQL 17 container using Testcontainers.
+- **99 tests passing** (0 failures, 0 errors).
+- Covers REST API contracts, service-level authorization, sole-owner safety logic, Flyway migrations, rate limiting, and STOMP security interceptors.
+- CI executes all tests against a PostgreSQL 17 service container (`postgres:17-alpine`); local `./mvnw test` defaults to embedded H2 in PostgreSQL compatibility mode.
 
 ```bash
 cd backend
@@ -273,8 +290,8 @@ cd backend
 ```
 
 ### Frontend Testing (Vitest & React Testing Library)
-- **71 tests passing** across 19 test suites (0 failures).
-- Covers authentication flows, registration validation, board manipulation, optimistic concurrency conflict handling, STOMP reconnect logic, safe Markdown rendering, task comments, workspace activity stream, and UI components.
+- **89 tests passing** across 22 test suites (0 failures).
+- Covers authentication flows, registration validation, board manipulation, optimistic concurrency conflict handling, STOMP reconnect logic, safe Markdown rendering, task comments, workspace activity stream, email invitations, and UI components.
 - Zero TypeScript compiler errors (`tsc --noEmit`).
 - Zero ESLint errors or warnings (`next lint`).
 
@@ -302,7 +319,8 @@ Every commit and pull request to `main` triggers automated GitHub Actions jobs:
 
 ## 9. Known Limitations and Trade-offs
 
-- **Single-Instance WebSocket Broker**: The current STOMP implementation uses Spring's built-in in-memory broker and a local `ConcurrentHashMap` ticket registry. This design is optimal for a modular monolith on a single Render instance. Scaling out horizontally across multiple instances would require backing the ticket registry with Redis (`GETDEL`) and relaying messages via RabbitMQ or Redis Pub/Sub.
+- **Local/Test Invitation Email Provider**: `InvitationEmailSender` currently ships with `LoggingInvitationEmailSender`, which logs redacted dispatch metadata locally rather than sending live SMTP/API emails. Before production email delivery is enabled, wire an external email provider (such as Resend, Postmark, or SES) backed by a transactional outbox or `AFTER_COMMIT` listener so network calls do not hold database pool connections open.
+- **Single-Instance WebSocket Broker & In-Memory Rate Limiting**: The current STOMP implementation uses Spring's built-in in-memory broker with a `ConcurrentHashMap` ticket registry, and `InvitationRateLimiter` uses a bounded in-memory LRU sliding window (`10,000` keys). Scaling out horizontally across multiple instances would require backing tickets, rate-limit counters, and pub/sub with a shared store such as Redis.
 - **Render Free Spin-Down**: The backend sleeps after 15 minutes of idle time. The application is resilient to this behavior through automatic reconnect logic, but first requests after inactivity experience a cold-start delay.
 - **Contiguous Numeric Ordering**: Task positions are integers rebalanced within a single database transaction. This approach is straightforward and robust for small-to-medium project teams. For massive boards with high concurrent reordering volume, fractional indexing (lexorank) can be evaluated.
 
@@ -317,6 +335,7 @@ Every commit and pull request to `main` triggers automated GitHub Actions jobs:
 - [x] Same-origin Next.js proxy for strict cookie privacy compliance
 - [x] Task comments with safe Markdown preview and real-time thread synchronization
 - [x] Workspace audit activity stream and export (CSV & JSON)
+- [x] Transactional email invitations with cryptographic token hashing and role validation
 
 ### Planned Engineering Milestones
 - [ ] Redis-backed STOMP relay for multi-instance horizontal scaling

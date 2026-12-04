@@ -10,6 +10,12 @@ import {
   RefreshCw,
   Edit2,
   Check,
+  Mail,
+  RotateCcw,
+  XCircle,
+  Clock,
+  Shield,
+  Send,
 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
@@ -41,8 +47,13 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { workspaceApi, ApiError } from "@/lib/api/client";
-import { WorkspaceMemberView, WorkspaceRole, WorkspaceView } from "@/types/api";
+import { workspaceApi, invitationApi, ApiError } from "@/lib/api/client";
+import {
+  WorkspaceMemberView,
+  WorkspaceRole,
+  WorkspaceView,
+  WorkspaceInvitationAdminView,
+} from "@/types/api";
 
 export default function WorkspaceSettingsPage({
   params,
@@ -51,6 +62,9 @@ export default function WorkspaceSettingsPage({
 }) {
   const [workspace, setWorkspace] = React.useState<WorkspaceView | null>(null);
   const [members, setMembers] = React.useState<WorkspaceMemberView[]>([]);
+  const [invitations, setInvitations] = React.useState<
+    WorkspaceInvitationAdminView[]
+  >([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -59,15 +73,25 @@ export default function WorkspaceSettingsPage({
   const [newName, setNewName] = React.useState("");
   const [nameLoading, setNameLoading] = React.useState(false);
 
-  // Add Member Dialog state
+  // Add Member Dialog state (Direct addition for registered accounts)
   const [addDialogOpen, setAddDialogOpen] = React.useState(false);
   const [memberEmail, setMemberEmail] = React.useState("");
   const [memberRole, setMemberRole] = React.useState<WorkspaceRole>("MEMBER");
   const [addLoading, setAddLoading] = React.useState(false);
   const [addError, setAddError] = React.useState<string | null>(null);
 
+  // Email Invitation Dialog state
+  const [inviteDialogOpen, setInviteDialogOpen] = React.useState(false);
+  const [inviteEmail, setInviteEmail] = React.useState("");
+  const [inviteRole, setInviteRole] = React.useState<WorkspaceRole>("MEMBER");
+  const [inviteLoading, setInviteLoading] = React.useState(false);
+  const [inviteError, setInviteError] = React.useState<string | null>(null);
+  const [resendingId, setResendingId] = React.useState<string | null>(null);
+  const [revokingId, setRevokingId] = React.useState<string | null>(null);
+
   // Remove Member Dialog state
-  const [memberToRemove, setMemberToRemove] = React.useState<WorkspaceMemberView | null>(null);
+  const [memberToRemove, setMemberToRemove] =
+    React.useState<WorkspaceMemberView | null>(null);
   const [removeLoading, setRemoveLoading] = React.useState(false);
 
   const { toast } = useToast();
@@ -76,13 +100,15 @@ export default function WorkspaceSettingsPage({
     setLoading(true);
     setError(null);
     try {
-      const [ws, mems] = await Promise.all([
+      const [ws, mems, invs] = await Promise.all([
         workspaceApi.get(params.workspaceId),
         workspaceApi.members(params.workspaceId),
+        invitationApi.list(params.workspaceId).catch(() => []),
       ]);
       setWorkspace(ws);
       setNewName(ws.name);
       setMembers(mems);
+      setInvitations(invs);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message || "Failed to load workspace settings.");
@@ -161,7 +187,7 @@ export default function WorkspaceSettingsPage({
       if (err instanceof ApiError) {
         if (err.status === 404) {
           setAddError(
-            "User account with this email does not exist. The user must register first."
+            "User account with this email does not exist. Use 'Invite by Email' to send an invitation."
           );
         } else {
           setAddError(err.message || "Failed to add member.");
@@ -171,6 +197,91 @@ export default function WorkspaceSettingsPage({
       }
     } finally {
       setAddLoading(false);
+    }
+  };
+
+  const handleSendInvitation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+
+    setInviteLoading(true);
+    setInviteError(null);
+    try {
+      const created = await invitationApi.create(params.workspaceId, {
+        email: inviteEmail.trim(),
+        role: inviteRole,
+      });
+      setInvitations((prev) => [created, ...prev]);
+      setInviteEmail("");
+      setInviteDialogOpen(false);
+      toast({
+        title: "Invitation Sent",
+        description: `Invitation dispatched to ${created.email}.`,
+        type: "success",
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setInviteError(err.message || "Failed to send invitation.");
+      } else {
+        setInviteError("Network error. Could not send invitation.");
+      }
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const handleRevokeInvitation = async (invitationId: string) => {
+    setRevokingId(invitationId);
+    try {
+      await invitationApi.revoke(params.workspaceId, invitationId);
+      setInvitations((prev) =>
+        prev.map((inv) =>
+          inv.id === invitationId ? { ...inv, status: "REVOKED" } : inv
+        )
+      );
+      toast({
+        title: "Invitation Revoked",
+        description: "The invitation has been cancelled.",
+        type: "info",
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        toast({
+          title: "Revocation Failed",
+          description: err.message,
+          type: "error",
+        });
+      }
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  const handleResendInvitation = async (invitationId: string) => {
+    setResendingId(invitationId);
+    try {
+      const updated = await invitationApi.resend(
+        params.workspaceId,
+        invitationId
+      );
+      setInvitations((prev) =>
+        prev.map((inv) => (inv.id === invitationId ? updated : inv))
+      );
+      toast({
+        title: "Invitation Resent",
+        description: `New invitation email dispatched to ${updated.email}.`,
+        type: "success",
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        toast({
+          title: "Resend Failed",
+          description: err.message,
+          type: "error",
+        });
+      }
+    } finally {
+      setResendingId(null);
     }
   };
 
@@ -226,6 +337,8 @@ export default function WorkspaceSettingsPage({
     }
   };
 
+  const pendingInvitations = invitations.filter((inv) => inv.status === "PENDING");
+
   return (
     <AppShell
       breadcrumbs={[
@@ -250,7 +363,7 @@ export default function WorkspaceSettingsPage({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant="outline"
               size="sm"
@@ -262,9 +375,17 @@ export default function WorkspaceSettingsPage({
                 className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
               />
             </Button>
-            <Button size="sm" onClick={() => setAddDialogOpen(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAddDialogOpen(true)}
+            >
               <UserPlus className="mr-1.5 h-4 w-4" />
               Add Member
+            </Button>
+            <Button size="sm" onClick={() => setInviteDialogOpen(true)}>
+              <Mail className="mr-1.5 h-4 w-4" />
+              Invite by Email
             </Button>
           </div>
         </div>
@@ -364,6 +485,124 @@ export default function WorkspaceSettingsPage({
           </CardContent>
         </Card>
 
+        {/* Pending Email Invitations Card */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-primary" />
+                  Pending Invitations
+                </CardTitle>
+                <CardDescription className="text-xs">
+                  Invitations dispatched by email waiting for collaborator acceptance.
+                </CardDescription>
+              </div>
+              <span className="text-xs text-muted-foreground font-medium">
+                {pendingInvitations.length} pending
+              </span>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="p-6 space-y-3">
+                <Skeleton className="h-8 w-full" />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-y bg-muted/40 text-muted-foreground font-medium">
+                    <tr>
+                      <th className="px-4 py-2.5">Invitee Email</th>
+                      <th className="px-4 py-2.5">Role</th>
+                      <th className="px-4 py-2.5">Invited By</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {invitations.map((inv) => (
+                      <tr
+                        key={inv.id}
+                        className="hover:bg-muted/20 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-medium text-foreground">
+                          {inv.email}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            {inv.role}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {inv.inviterName}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            variant={
+                              inv.status === "PENDING"
+                                ? "default"
+                                : inv.status === "ACCEPTED"
+                                ? "secondary"
+                                : "outline"
+                            }
+                            className="text-[10px]"
+                          >
+                            {inv.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {inv.status === "PENDING" && (
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => handleResendInvitation(inv.id)}
+                                disabled={resendingId === inv.id}
+                                title="Resend invitation email"
+                              >
+                                <RotateCcw
+                                  className={`h-3.5 w-3.5 mr-1 ${
+                                    resendingId === inv.id ? "animate-spin" : ""
+                                  }`}
+                                />
+                                Resend
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                                onClick={() => handleRevokeInvitation(inv.id)}
+                                disabled={revokingId === inv.id}
+                                title="Revoke invitation"
+                              >
+                                <XCircle className="h-3.5 w-3.5 mr-1" />
+                                Revoke
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {invitations.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-4 py-6 text-center text-muted-foreground"
+                        >
+                          No invitations sent yet. Click &quot;Invite by Email&quot; to
+                          collaborate with team members.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         {/* Members Management Table Card */}
         <Card>
           <CardHeader>
@@ -454,6 +693,87 @@ export default function WorkspaceSettingsPage({
         </Card>
       </div>
 
+      {/* Invite by Email Modal Dialog */}
+      <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+        <DialogContent>
+          <form onSubmit={handleSendInvitation}>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Mail className="h-5 w-5 text-primary" />
+                Invite Team Member
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Send a secure transactional email invitation with an expiring token.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-4">
+              {inviteError && (
+                <Alert variant="destructive">
+                  <AlertDescription className="text-xs">
+                    {inviteError}
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="inv-email">Recipient email</Label>
+                <Input
+                  id="inv-email"
+                  type="email"
+                  placeholder="collaborator@company.com"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  required
+                  disabled={inviteLoading}
+                  autoFocus
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="inv-role">Invited workspace role</Label>
+                <Select
+                  value={inviteRole}
+                  onValueChange={(val) => setInviteRole(val as WorkspaceRole)}
+                >
+                  <SelectTrigger id="inv-role">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MEMBER">
+                      MEMBER (Standard Access)
+                    </SelectItem>
+                    <SelectItem value="ADMIN">
+                      ADMIN (Manage Projects & Columns)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Invitations expire automatically after 7 days. Only administrators
+                  can revoke or resend.
+                </p>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setInviteDialogOpen(false)}
+                disabled={inviteLoading}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" isLoading={inviteLoading}>
+                <Send className="mr-1.5 h-3.5 w-3.5" />
+                Send Invitation
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* Add Member Modal Dialog */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent>
@@ -534,10 +854,13 @@ export default function WorkspaceSettingsPage({
             <DialogTitle>Revoke Membership</DialogTitle>
             <DialogDescription className="text-xs">
               Are you sure you want to remove user{" "}
-              <code className="font-mono">{memberToRemove?.userId}</code> from this
-              workspace? If this is the sole owner, the operation will be rejected.
+              <code className="font-mono text-foreground font-semibold">
+                {memberToRemove?.userId}
+              </code>{" "}
+              from this workspace?
             </DialogDescription>
           </DialogHeader>
+
           <DialogFooter>
             <Button
               variant="outline"
@@ -553,7 +876,7 @@ export default function WorkspaceSettingsPage({
               onClick={handleRemoveMember}
               isLoading={removeLoading}
             >
-              Revoke Access
+              Remove Member
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -22,6 +22,10 @@ import {
   CommentView,
   CommentCreateRequest,
   ActivityView,
+  InvitationCreateRequest,
+  WorkspaceInvitationAdminView,
+  WorkspaceInvitationPublicView,
+  InvitationAcceptResponse,
 } from "@/types/api";
 
 export function getApiBaseUrl(): string {
@@ -285,4 +289,35 @@ export const activityApi = {
     apiClient<string>(`/workspaces/${workspaceId}/activities/export/csv`),
   exportJson: (workspaceId: string) =>
     apiClient<ActivityView[]>(`/workspaces/${workspaceId}/activities/export/json`),
+};
+
+export const invitationApi = {
+  create: (workspaceId: string, data: InvitationCreateRequest) =>
+    apiClient<WorkspaceInvitationAdminView>(`/workspaces/${workspaceId}/invitations`, {
+      method: "POST",
+      body: data,
+    }),
+  list: (workspaceId: string) =>
+    apiClient<WorkspaceInvitationAdminView[]>(`/workspaces/${workspaceId}/invitations`),
+  revoke: (workspaceId: string, invitationId: string) =>
+    apiClient<void>(`/workspaces/${workspaceId}/invitations/${invitationId}`, {
+      method: "DELETE",
+    }),
+  resend: (workspaceId: string, invitationId: string) =>
+    apiClient<WorkspaceInvitationAdminView>(
+      `/workspaces/${workspaceId}/invitations/${invitationId}/resend`,
+      {
+        method: "POST",
+      }
+    ),
+  getPublic: (token: string) =>
+    apiClient<WorkspaceInvitationPublicView>("/invitations/lookup", {
+      method: "POST",
+      body: { token },
+    }),
+  accept: (token: string) =>
+    apiClient<InvitationAcceptResponse>("/invitations/accept", {
+      method: "POST",
+      body: { token },
+    }),
 };

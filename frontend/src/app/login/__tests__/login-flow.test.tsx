@@ -4,6 +4,22 @@ import LoginPage from "../page";
 import { AuthProvider } from "@/lib/auth/auth-context";
 import { authApi, ApiError } from "@/lib/api/client";
 
+const mockReplace = vi.fn();
+let mockSearchParams = new URLSearchParams();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: mockReplace,
+    prefetch: vi.fn(),
+    back: vi.fn(),
+    forward: vi.fn(),
+    refresh: vi.fn(),
+  }),
+  usePathname: () => "/login",
+  useSearchParams: () => mockSearchParams,
+}));
+
 vi.mock("@/lib/api/client", () => {
   class MockApiError extends Error {
     status: number;
@@ -38,6 +54,7 @@ vi.mock("@/lib/api/client", () => {
 describe("LoginPage Flow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSearchParams = new URLSearchParams();
   });
 
   it("renders login form with email and password inputs", () => {
@@ -133,6 +150,34 @@ describe("LoginPage Flow", () => {
       expect(
         screen.getByText("must be a well-formed email address")
       ).toBeInTheDocument();
+    });
+  });
+
+  it("blocks external open redirect on login and falls back to /dashboard", async () => {
+    mockSearchParams = new URLSearchParams("redirect=https://evil.com");
+    vi.mocked(authApi.login).mockResolvedValueOnce({
+      id: "u-1",
+      displayName: "Ada Lovelace",
+      email: "ada@example.com",
+      createdAt: "2026-10-16T10:00:00Z",
+    });
+
+    render(
+      <AuthProvider>
+        <LoginPage />
+      </AuthProvider>
+    );
+
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "ada@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/^password/i), {
+      target: { value: "password12345" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith("/dashboard");
     });
   });
 });

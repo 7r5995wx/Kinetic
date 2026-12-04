@@ -173,10 +173,50 @@ export interface RealtimeEvent {
     | "comment.created"
     | "comment.deleted"
     | "activity.created"
+    | "invitation.created"
+    | "invitation.accepted"
+    | "invitation.revoked"
     | string;
   workspaceId: string;
   projectId: string;
   resourceId: string;
   version: number | null;
   occurredAt: string;
+}
+
+export type InvitationStatus = "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED";
+
+export interface InvitationCreateRequest {
+  email: string;
+  role: WorkspaceRole;
+}
+
+export interface WorkspaceInvitationAdminView {
+  id: string;
+  workspaceId: string;
+  email: string;
+  role: WorkspaceRole;
+  invitedBy: string;
+  inviterName: string;
+  status: InvitationStatus;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface WorkspaceInvitationPublicView {
+  id: string;
+  workspaceId: string;
+  workspaceName: string;
+  inviterName: string;
+  email: string;
+  role: WorkspaceRole;
+  status: InvitationStatus;
+  expiresAt: string;
+}
+
+export interface InvitationAcceptResponse {
+  workspaceId: string;
+  role: WorkspaceRole;
 }

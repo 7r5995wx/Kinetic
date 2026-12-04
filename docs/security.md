@@ -19,8 +19,10 @@ Every protected service resolves the target resource to its workspace and verifi
 - Validate DTOs with Bean Validation and query/path parameters with `@Validated` (e.g. `@Min(0)` pagination parameters), enforcing business constraints/lengths server-side.
 - Global exception handling intercepts `MethodArgumentTypeMismatchException` (converting to 400 `INVALID_PARAMETER` instead of 500) and `NoResourceFoundException` (converting to 404 `NOT_FOUND` instead of 500) to avoid disclosing internal stack frames or routing exceptions.
 - Use parameterized JPA queries, output escaping by React, and a restrictive content-security policy planned with deployed assets.
-- Rate-limit login/registration at the edge or application once hosting permits; no per-instance limiter is enabled yet because it would be inconsistent across future replicas. Use generic failed-login responses to reduce account enumeration.
-- Log request IDs, actor/resource IDs, security-relevant outcomes, and safe error summaries. Never log secrets, cookies, Authorization values, passwords, or full sensitive payloads.
+- Rate-limit login/registration at the edge or application once hosting permits; no per-instance limiter is enabled yet for auth endpoints because it would be inconsistent across future replicas. Use generic failed-login responses to reduce account enumeration.
+- Workspace invitation lookups and acceptances (`POST /api/v1/invitations/lookup`, `POST /api/v1/invitations/accept`) transmit raw 256-bit `SecureRandom` tokens in JSON request bodies (never in backend API URL paths or logs), store only SHA-256 token hashes at rest, enforce email identity matching on acceptance, and apply a bounded in-memory LRU sliding-window rate limiter (`10 requests / 60 seconds`, capped at `10,000` tracked IPs) using `HttpServletRequest.getRemoteAddr()`.
+- Open-redirect protection (`getSafeRedirectPath`) validates post-login and post-registration `redirect` query targets, permitting only same-origin relative paths.
+- Log request IDs, actor/resource IDs, security-relevant outcomes, and safe error summaries. Never log secrets, cookies, Authorization values, passwords, raw invitation tokens, or full sensitive payloads.
 - Keep dependencies updated, enable TLS, set security headers, and run dependency/security scans in CI when tooling is selected.
 - Back up/export deployment data before material production migrations. Free plans are not a production backup strategy.
 

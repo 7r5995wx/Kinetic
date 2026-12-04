@@ -32,6 +32,11 @@ Unsafe authenticated requests (`POST`, `PATCH`, `PUT`, `DELETE`) require the CSR
 | `GET /workspaces/{workspaceId}/activities` | Paginated activity feed | Member |
 | `GET /workspaces/{workspaceId}/activities/export/csv` | Download activity audit as CSV | Member |
 | `GET /workspaces/{workspaceId}/activities/export/json` | Download activity audit as JSON | Member |
+| `GET/POST /workspaces/{workspaceId}/invitations` | List/create workspace email invitations | Admin+ (`OWNER` / `ADMIN`) |
+| `DELETE /workspaces/{workspaceId}/invitations/{invitationId}` | Revoke workspace invitation | Admin+ (`OWNER` / `ADMIN`) |
+| `POST /workspaces/{workspaceId}/invitations/{invitationId}/resend` | Resend workspace invitation email | Admin+ (`OWNER` / `ADMIN`) |
+| `POST /invitations/lookup` | Public token inspection via request body (rate-limited: 10 req/60s) | Public |
+| `POST /invitations/accept` | Accept invitation via request body with matching authenticated email | Authenticated |
 | `GET /workspaces/{workspaceId}/sync` | Authoritative changed-resource snapshot | Member |
 
 `editor+` means `OWNER`, `ADMIN`, or `MEMBER` in the initial model. Fine-grained workspace permission checks are applied in the service layer after resolving membership from the resource's workspace; a guessed ID alone never grants access. Deletion is archival where history/references matter.
