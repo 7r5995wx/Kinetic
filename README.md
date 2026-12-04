@@ -20,11 +20,14 @@ Kinetic is a full-stack collaborative project management platform built as a cle
 - **Backend Health Check**: [https://kinetic-backend-1mxe.onrender.com/api/v1/health](https://kinetic-backend-1mxe.onrender.com/api/v1/health)
 - **GitHub Repository**: [https://github.com/7r5995wx/Kinetic](https://github.com/7r5995wx/Kinetic)
 
+### Problem Statement
+Distributed product and engineering teams need predictable Kanban workflows without sacrificing tenant isolation, silent update safety, or auditability. Many portfolio trackers omit CSRF/session boundaries, lose concurrent task updates without version checks, expose tenant resources via IDOR bugs, or forward unsanitized Markdown and spreadsheet exports. Kinetic addresses these failure modes end-to-end inside a maintainable, strictly layered modular monolith.
+
 ---
 
 ## 1. Product Tour and Interface
 
-Authentic screenshots captured directly from the running deployment:
+Authentic screenshots captured directly from the running deployment (see [`docs/screenshots/README.md`](docs/screenshots/README.md) for the screenshot inventory and capture guide):
 
 ### Interactive Kanban Board and Product Showcase
 The central collaboration canvas features real-time STOMP state propagation, optimistic concurrency version indicators (`v3`, `v8`), priority categorization, and column stages.
@@ -43,7 +46,18 @@ Session-based authentication interface with BCrypt password hashing, automatic s
 
 ---
 
-## 2. Core Features
+## 2. Feature Matrix & Core Capabilities
+
+| Capability | Key Safeguards & Implementation | Docs / Endpoints |
+| :--- | :--- | :--- |
+| **Auth & CSRF** | BCrypt(12), session fixation rotation, `HttpOnly`/`SameSite=Lax`, `X-CSRF-TOKEN` | `/api/v1/auth/*` |
+| **Workspaces & RBAC** | Tenant isolation (`OWNER`, `ADMIN`, `MEMBER`), sole-owner protection, `404` anti-enumeration | `/api/v1/workspaces/*` |
+| **Kanban & Concurrency** | Contiguous integer ordering (`0, 1, 2, ...`), JPA `@Version`, `409` conflict recovery | `/api/v1/projects/*`, `/api/v1/tasks/*` |
+| **Real-Time Collaboration** | Single-use 256-bit WS tickets, STOMP subscription interception, `AFTER_COMMIT` emission | `/ws`, `/api/v1/auth/ws-ticket` |
+| **Comments & Markdown** | React text escaping + strict `http/https` link filtering (`SafeMarkdown`) | `/api/v1/tasks/{id}/comments` |
+| **Activity & Exports** | Transactional audit stream, RFC 4180 CSV + formula-injection prefixing, JSON export | `/api/v1/workspaces/{id}/activities` |
+| **Workspace Invitations** | 32-byte `SecureRandom` tokens, SHA-256 at rest, `V6` unique pending index, bounded LRU rate limit | `/api/v1/invitations/*` |
+| **Profiles & Branding** | Display names, magic-byte + bomb-guarded image resize (`MediaStorage`), scoped retrieval | `/api/v1/profile`, `/api/v1/media/avatars/*` |
 
 ### Identity, Session Security, and CSRF Defense
 - **BCrypt Password Hashing**: Passwords hashed with BCrypt strength 12. Credentials never enter logs or API responses.
@@ -166,15 +180,26 @@ flowchart TD
 4. **Why Flyway Migrations?**  
    Hibernate `ddl-auto` is set to `validate`. Flyway executes versioned SQL migrations (`V1`–`V5` and `V7` under `db/migration/` plus vendor-specific `V6` under `db/vendor/{vendor}/`) deterministically on application startup before JPA validation runs.
 
-### Engineering Documentation
+### Engineering Documentation, Diagrams & Interview Prep
 
-Detailed design and protocol specifications live under [`docs/`](docs/):
-- [Architecture Overview](docs/architecture.md)
-- [REST API Contract](docs/api-contract.md)
-- [Database Schema & Migrations](docs/database-schema.md)
-- [Security Architecture](docs/security.md)
-- [Realtime STOMP Contract](docs/realtime-contract.md)
-- [Deployment Topology](docs/deployment.md)
+Detailed design, architecture diagrams, API specifications, and interview walkthroughs live under [`docs/`](docs/):
+- **Architecture & Contracts**:
+  - [Architecture Overview](docs/architecture.md)
+  - [REST API Contract & Endpoint Inventory](docs/api-contract.md)
+  - [Database Schema & Flyway Migrations (`V1`–`V7`)](docs/database-schema.md)
+  - [Security Architecture](docs/security.md)
+  - [Realtime STOMP Contract](docs/realtime-contract.md)
+  - [Deployment Topology](docs/deployment.md)
+- **Mermaid Architecture Diagrams (`docs/diagrams/`)**:
+  - [System Architecture](docs/diagrams/system-architecture.md)
+  - [Authentication & CSRF Flow](docs/diagrams/authentication-flow.md)
+  - [Workspace Authorization & RBAC](docs/diagrams/workspace-authorization.md)
+  - [Real-Time Collaboration Flow](docs/diagrams/realtime-collaboration.md)
+  - [Invitation Lifecycle Flow](docs/diagrams/invitation-flow.md)
+  - [Avatar & Logo Media Pipeline](docs/diagrams/media-flow.md)
+- **Portfolio & Interview Guides**:
+  - [Engineering Interview Preparation Guide (32 Q&As)](docs/interview-guide.md)
+  - [Portfolio Screenshots Inventory & Capture Guide](docs/screenshots/README.md)
 
 ---
 
@@ -282,8 +307,8 @@ Kinetic is deployed on cloud infrastructure using provider-managed environments:
 The codebase enforces strict test coverage across frontend and backend layers:
 
 ### Backend Testing (JUnit 5 & Spring Boot Test)
-- **113 tests passing** (0 failures, 0 errors).
-- Covers REST API contracts, service-level authorization, sole-owner safety logic, Flyway migrations, magic-byte image sanitization, profile & workspace branding isolation, rate limiting, and STOMP security interceptors.
+- **114 tests passing** (0 failures, 0 errors).
+- Covers REST API contracts, full multi-actor end-to-end workflows (`KineticEndToEndWorkflowIntegrationTest`), service-level authorization, sole-owner safety logic, Flyway migrations (`V1`–`V7`), magic-byte image sanitization, profile & workspace branding isolation, rate limiting, and STOMP security interceptors.
 - CI executes all tests against a PostgreSQL 17 service container (`postgres:17-alpine`); local `./mvnw test` defaults to embedded H2 in PostgreSQL compatibility mode.
 
 ```bash
@@ -296,8 +321,8 @@ cd backend
 ```
 
 ### Frontend Testing (Vitest & React Testing Library)
-- **95 tests passing** across 24 test suites (0 failures).
-- Covers authentication flows, registration validation, profile & avatar management, workspace branding, board manipulation, optimistic concurrency conflict handling, STOMP reconnect logic, safe Markdown rendering, task comments, workspace activity stream, email invitations, and UI components.
+- **97 tests passing** across 25 test suites (0 failures).
+- Covers authentication flows, registration validation, profile & avatar management, workspace branding, board manipulation, optimistic concurrency conflict handling, STOMP reconnect logic, safe Markdown rendering, task comments, workspace activity stream, email invitations, accessibility/mobile drawer navigation, and UI components.
 - Zero TypeScript compiler errors (`tsc --noEmit`).
 - Zero ESLint errors or warnings (`next lint`).
 
@@ -343,6 +368,7 @@ Every commit and pull request to `main` triggers automated GitHub Actions jobs:
 - [x] Workspace audit activity stream and export (CSV & JSON)
 - [x] Transactional email invitations with cryptographic token hashing and role validation
 - [x] Custom user profiles, sanitized avatars, and workspace branding customization
+- [x] Full multi-actor E2E integration suite, UI accessibility audit, architecture diagrams, and interview guide
 
 ### Planned Engineering Milestones
 - [ ] Redis-backed STOMP relay for multi-instance horizontal scaling

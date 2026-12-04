@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Menu, Moon, Sun, Search } from "lucide-react";
+import { Menu, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs, BreadcrumbItem } from "@/components/shell/breadcrumbs";
 import { UserMenu } from "@/components/shell/user-menu";
@@ -11,12 +11,14 @@ import { UserResponse } from "@/types/api";
 interface TopNavProps {
   breadcrumbs?: BreadcrumbItem[];
   user?: UserResponse | null;
+  mobileMenuOpen?: boolean;
   onOpenMobileMenu?: () => void;
 }
 
 export function TopNav({
   breadcrumbs,
   user,
+  mobileMenuOpen = false,
   onOpenMobileMenu,
 }: TopNavProps) {
   const { resolvedTheme, setTheme } = useTheme();
@@ -27,9 +29,11 @@ export function TopNav({
         <Button
           variant="ghost"
           size="icon"
-          className="md:hidden h-8 w-8 text-muted-foreground"
+          className="md:hidden h-10 w-10 text-muted-foreground"
           onClick={onOpenMobileMenu}
           aria-label="Open mobile navigation"
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-navigation-drawer"
         >
           <Menu className="h-4 w-4" />
         </Button>
@@ -44,20 +48,11 @@ export function TopNav({
       </div>
 
       <div className="flex items-center gap-2">
-        {/* Scoped search bar shortcut preview */}
-        <div className="hidden sm:flex items-center gap-2 rounded-md border border-input bg-muted/30 px-2.5 py-1 text-xs text-muted-foreground hover:bg-muted/50 transition-colors cursor-pointer">
-          <Search className="h-3.5 w-3.5" />
-          <span>Search tasks...</span>
-          <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100">
-            <span className="text-xs">⌘</span>K
-          </kbd>
-        </div>
-
         {/* Theme toggle */}
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 text-muted-foreground hover:text-foreground"
+          className="h-9 w-9 text-muted-foreground hover:text-foreground"
           onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
           aria-label="Toggle theme"
         >

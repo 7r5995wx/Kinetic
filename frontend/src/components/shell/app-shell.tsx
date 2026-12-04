@@ -82,7 +82,13 @@ export function AppShell({
           />
 
           {/* Drawer panel */}
-          <div className="fixed inset-y-0 left-0 w-3/4 max-w-xs bg-background shadow-xl z-50">
+          <div
+            id="mobile-navigation-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            className="fixed inset-y-0 left-0 w-3/4 max-w-xs bg-background shadow-xl z-50"
+          >
             <Sidebar
               currentWorkspaceId={currentWorkspaceId}
               workspaces={internalWorkspaces}
@@ -97,6 +103,7 @@ export function AppShell({
       <div className="flex flex-1 flex-col md:pl-64 min-h-screen">
         <TopNav
           breadcrumbs={breadcrumbs}
+          mobileMenuOpen={mobileMenuOpen}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">

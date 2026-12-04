@@ -343,7 +343,10 @@ export default function KanbanBoardPage({
           <div className="flex items-center gap-2">
             {/* Priority Filter */}
             <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger className="h-8 text-xs w-32">
+              <SelectTrigger
+                aria-label="Filter tasks by priority"
+                className="h-8 text-xs w-32"
+              >
                 <SelectValue placeholder="Priority" />
               </SelectTrigger>
               <SelectContent>

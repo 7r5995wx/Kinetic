@@ -111,7 +111,7 @@ export function Sidebar({
             <Button
               variant="ghost"
               size="icon"
-              className="md:hidden h-7 w-7 text-muted-foreground"
+              className="md:hidden h-9 w-9 text-muted-foreground"
               onClick={onCloseMobileMenu}
               aria-label="Close mobile navigation"
             >
@@ -140,6 +140,7 @@ export function Sidebar({
                   key={item.name}
                   href={item.href}
                   onClick={onCloseMobileMenu}
+                  aria-current={item.current ? "page" : undefined}
                   className={cn(
                     "group flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-colors",
                     item.current
