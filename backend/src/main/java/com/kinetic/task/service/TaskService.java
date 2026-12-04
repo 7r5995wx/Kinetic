@@ -82,7 +82,7 @@ public class TaskService {
                 "Created task \"" + saved.title() + "\"",
                 projectId,
                 saved.id(),
-                "{\"title\":\"" + escapeJson(saved.title()) + "\",\"priority\":\"" + saved.priority().name() + "\"}"
+                ActivityService.payload("title", saved.title(), "priority", saved.priority().name())
         );
         return saved;
     }
@@ -129,7 +129,7 @@ public class TaskService {
                 "Updated task \"" + saved.title() + "\"",
                 project.id(),
                 saved.id(),
-                "{\"title\":\"" + escapeJson(saved.title()) + "\",\"priority\":\"" + saved.priority().name() + "\"}"
+                ActivityService.payload("title", saved.title(), "priority", saved.priority().name())
         );
         return saved;
     }
@@ -186,7 +186,7 @@ public class TaskService {
                 "Moved task \"" + saved.title() + "\"",
                 project.id(),
                 saved.id(),
-                "{\"title\":\"" + escapeJson(saved.title()) + "\",\"columnId\":\"" + targetColumnId + "\"}"
+                ActivityService.payload("title", saved.title(), "columnId", targetColumnId.toString())
         );
         return saved;
     }
@@ -217,7 +217,7 @@ public class TaskService {
                 "Deleted task \"" + task.title() + "\"",
                 project.id(),
                 task.id(),
-                "{\"title\":\"" + escapeJson(task.title()) + "\"}"
+                ActivityService.payload("title", task.title())
         );
     }
 
@@ -226,12 +226,5 @@ public class TaskService {
             memberships.findByWorkspaceIdAndUserId(workspaceId, assigneeId)
                     .orElseThrow(() -> new NotFoundException("Assignee is not a member of the workspace"));
         }
-    }
-
-    private String escapeJson(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 }

@@ -35,7 +35,11 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -81,6 +85,12 @@ class ActivityControllerIntegrationTest {
 
     @Autowired
     private WorkspaceActivityRepository activities;
+
+    @Autowired
+    private ActivityService activityService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -481,5 +491,38 @@ class ActivityControllerIntegrationTest {
                         .session(ownerSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].actorName").value("System"));
+    }
+
+    @Test
+    void activityPayloadSerialization_escapesQuotesBackslashesTabsNewlinesAndControlChars() throws Exception {
+        UserAccount owner = createUser("json-owner@example.com", "Owner");
+        Workspace ws = createSampleWorkspace(owner);
+
+        String trickyTitle = "Quote \"here\" \\path\\to\tcol\nline1\rline2\u0001\u001F";
+        WorkspaceActivity saved = activityService.record(
+                ws.id(),
+                owner.id(),
+                "task.created",
+                "Created task",
+                null,
+                null,
+                ActivityService.payload("title", trickyTitle, "nullable", null)
+        );
+
+        assertThat(saved.payload()).isNotNull();
+        JsonNode parsed = objectMapper.readTree(saved.payload());
+        assertThat(parsed.get("title").asString()).isEqualTo(trickyTitle);
+        assertThat(parsed.get("nullable").asString()).isEmpty();
+
+        WorkspaceActivity emptyPayload = activityService.record(
+                ws.id(),
+                owner.id(),
+                "workspace.logo_removed",
+                "Removed logo",
+                null,
+                null,
+                (Map<String, ?>) null
+        );
+        assertThat(emptyPayload.payload()).isNull();
     }
 }

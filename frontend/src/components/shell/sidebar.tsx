@@ -170,7 +170,7 @@ export function Sidebar({
           <span className="truncate">Kinetic Platform</span>
         </div>
         <div className="text-[10px] text-muted-foreground/70 flex items-center justify-between font-mono">
-          <span>v1.0.0</span>
+          <span>Workspace App</span>
           <span>Session Auth</span>
         </div>
       </div>

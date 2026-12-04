@@ -137,7 +137,7 @@ public class InvitationService {
                 "Invited " + saved.email() + " as " + saved.role(),
                 null,
                 null,
-                "{\"email\":\"" + escapeJson(saved.email()) + "\",\"role\":\"" + saved.role() + "\"}"
+                ActivityService.payload("email", saved.email(), "role", saved.role().name())
         );
 
         return InvitationDtos.AdminView.of(saved, inviter.displayName(), MediaUrls.avatarUrl(inviter.avatarMediaId()));
@@ -185,7 +185,7 @@ public class InvitationService {
                 "Revoked invitation for " + invitation.email(),
                 null,
                 null,
-                "{\"email\":\"" + escapeJson(invitation.email()) + "\"}"
+                ActivityService.payload("email", invitation.email())
         );
     }
 
@@ -244,7 +244,7 @@ public class InvitationService {
                 "Resent invitation to " + saved.email(),
                 null,
                 null,
-                "{\"email\":\"" + escapeJson(saved.email()) + "\",\"role\":\"" + saved.role() + "\"}"
+                ActivityService.payload("email", saved.email(), "role", saved.role().name())
         );
 
         return InvitationDtos.AdminView.of(saved, inviter.displayName(), MediaUrls.avatarUrl(inviter.avatarMediaId()));
@@ -315,7 +315,7 @@ public class InvitationService {
                 currentUser.displayName() + " joined the workspace via invitation",
                 null,
                 null,
-                "{\"email\":\"" + escapeJson(currentUser.email()) + "\",\"role\":\"" + invitation.role() + "\"}"
+                ActivityService.payload("email", currentUser.email(), "role", invitation.role().name())
         );
 
         return new InvitationDtos.AcceptResponse(invitation.workspaceId(), invitation.role());
@@ -327,12 +327,5 @@ public class InvitationService {
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException("A pending invitation already exists for this email address");
         }
-    }
-
-    private String escapeJson(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 }

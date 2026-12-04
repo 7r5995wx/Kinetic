@@ -24,7 +24,7 @@ export function UserMenu({ user: propUser }: UserMenuProps = {}) {
   const user = propUser !== undefined ? propUser : authUser;
 
   const displayName = user?.displayName || "Guest";
-  const email = user?.email || "anonymous@kinetic.local";
+  const email = user?.email || "Not signed in";
 
   return (
     <DropdownMenu>

@@ -18,9 +18,9 @@ For local development, `backend/compose.yaml` provides PostgreSQL 17. Copy the p
 
 | Provider | Current constraint | Kinetic implication |
 | --- | --- | --- |
-| Vercel Hobby | Personal-project plan; 100 deployments/day, 45-minute builds, 100 GB Fast Data Transfer; usage overages can pause Hobby projects. | Suitable for a portfolio frontend, not a production SLA. Avoid using Vercel Functions for the persistent WebSocket backend. |
+| Vercel Hobby | Personal-project plan; 100 deployments/day, 45-minute builds, 100 GB Fast Data Transfer; usage overages can pause Hobby projects. | Suitable for a personal frontend deployment, not a production SLA. Avoid using Vercel Functions for the persistent WebSocket backend. |
 | Render Free Web Service | 0.1 CPU / 512 MB, one instance only; spins down after 15 minutes without inbound HTTP or WebSocket messages and wakes in about a minute; 750 free instance-hours/workspace/month. | Cold starts and disconnects are normal. Clients need reconnect + REST recovery. No horizontal fan-out or persistent local files. |
-| Neon Free | 100 projects, 1 GB Postgres storage/project, 100 CU-hours/project/month, autoscaling to 2 CU, 10 branches/project, 6-hour instant-restore window. | Use connection pooling, close idle JDBC connections, monitor compute/storage, and treat the plan as a portfolio/demo tier rather than a durable production guarantee. |
+| Neon Free | 100 projects, 1 GB Postgres storage/project, 100 CU-hours/project/month, autoscaling to 2 CU, 10 branches/project, 6-hour instant-restore window. | Use connection pooling, close idle JDBC connections, monitor compute/storage, and treat the plan as a demo tier rather than a durable production guarantee. |
 
 Provider terms change. Recheck before launch: [Vercel limits](https://vercel.com/docs/limits), [Vercel plans](https://vercel.com/docs/plans), [Render free services](https://render.com/docs/free), [Render compute plans](https://render.com/docs/compute-plans), and [Neon Free-plan update](https://neon.com/blog/neon-free-plan-1-gb-per-project).
 

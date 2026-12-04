@@ -109,7 +109,7 @@ public class WorkspaceService {
                 "Updated workspace branding for \"" + name + "\"",
                 null,
                 null,
-                "{\"name\":\"" + escapeJson(name) + "\"}"
+                ActivityService.payload("name", name)
         );
         return workspace;
     }
@@ -129,7 +129,6 @@ public class WorkspaceService {
                 current.id(),
                 "workspace.logo_updated",
                 "Updated workspace logo",
-                null,
                 null,
                 null
         );
@@ -151,7 +150,6 @@ public class WorkspaceService {
                     current.id(),
                     "workspace.logo_removed",
                     "Removed workspace logo",
-                    null,
                     null,
                     null
             );
@@ -249,12 +247,5 @@ public class WorkspaceService {
         }
         String trimmed = raw.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String escapeJson(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 }

@@ -67,7 +67,7 @@ public class ProjectService {
                 "Created project \"" + project.name() + "\"",
                 project.id(),
                 null,
-                "{\"name\":\"" + escapeJson(project.name()) + "\"}"
+                ActivityService.payload("name", project.name())
         );
         return project;
     }
@@ -97,7 +97,7 @@ public class ProjectService {
                 "Updated project \"" + project.name() + "\"",
                 project.id(),
                 null,
-                "{\"name\":\"" + escapeJson(project.name()) + "\"}"
+                ActivityService.payload("name", project.name())
         );
         return project;
     }
@@ -116,15 +116,8 @@ public class ProjectService {
                 "Deleted project \"" + project.name() + "\"",
                 project.id(),
                 null,
-                "{\"name\":\"" + escapeJson(project.name()) + "\"}"
+                ActivityService.payload("name", project.name())
         );
-    }
-
-    private String escapeJson(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 
     @Transactional(readOnly = true)

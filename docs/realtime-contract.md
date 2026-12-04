@@ -10,10 +10,10 @@ The initial deployment has one backend instance. WebSocket messages are ephemera
 
 Clients subscribe only after joining a workspace:
 
-| Destination | Authorized audience | Event kinds |
+| Destination | Authorized audience | Event kinds emitted |
 | --- | --- | --- |
-| `/topic/workspaces/{workspaceId}` | Current workspace members | `project.changed`, `member.changed`, `activity.created` |
-| `/topic/projects/{projectId}` | Current project workspace members | `column.changed`, `task.changed`, `task.moved`, `comment.created`, `comment.deleted` |
+| `/topic/workspaces/{workspaceId}` | Current workspace members | `activity.created` |
+| `/topic/projects/{projectId}` | Current project workspace members | `task.created`, `task.updated`, `task.moved`, `task.deleted`, `comment.created`, `comment.deleted` |
 
 Every payload is a compact hint:
 
@@ -28,7 +28,7 @@ Do not send task descriptions, comment bodies, credentials, or permissions as an
 1. On application start or after authenticated session change, fetch current user/workspaces through REST, then open the socket and subscribe to visible scopes.
 2. On an event, deduplicate by `eventId`; ignore older versions; refetch when the event is unknown, gaps are possible, membership changed, or an optimistic local action disagrees.
 3. On disconnect, render a non-blocking “Reconnecting” state and retry with bounded exponential backoff plus jitter. Do not retry after deliberate logout or terminal authentication failure.
-4. After any reconnect, REST-resynchronize active workspace/project state before marking it live. A `GET /workspaces/{id}/sync?since=<cursor>` optimization may be added later; initial implementation may refetch paginated views and task details.
+4. After any reconnect, refetch active REST state (paginated views, columns, tasks, and details) before marking the client live.
 5. If REST reports a different version after an optimistic UI update, replace local state, show a concise conflict notice, and permit a deliberate retry.
 
 ## Security and authorization requirements for WebSocket implementation

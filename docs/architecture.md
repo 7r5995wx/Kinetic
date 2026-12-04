@@ -40,7 +40,7 @@ No module reads another module's tables through ad-hoc SQL. Cross-module work us
 
 ## Ordering and conflicts
 
-Columns and tasks have a numeric `position`. Moving a task uses a single transaction that verifies project/workspace membership, recalculates affected positions, increments the task version, and logs activity. The client sends the version it rendered; a mismatch returns `409 TASK_VERSION_CONFLICT` with the server representation. The client refetches and offers retry/reapply rather than overwriting.
+Columns and tasks have a numeric `position`. Moving a task uses a single transaction that verifies project/workspace membership, recalculates affected positions, increments the task version, and logs activity. The client sends the version it rendered; a mismatch returns `409 VERSION_CONFLICT` in the `ApiError` envelope. The client refetches current state via REST and offers retry/reapply rather than overwriting.
 
 ## Realtime and recovery
 
@@ -50,5 +50,5 @@ Spring WebSocket/STOMP is appropriate for a single Render instance and keeps aut
 
 - Server sessions simplify revocation and avoid browser token storage, but require deliberate CORS, SameSite, CSRF, and cookie-domain configuration.
 - A single instance means local WebSocket fan-out only; future horizontal scale requires an external broker or database/outbox-backed relay. Do not add either until measured need exists.
-- Numeric positions are understandable for an entry-level portfolio and adequate for small boards. Rebalance positions transactionally; investigate fractional ranks only if reorder contention becomes measurable.
+- Contiguous integer task positions keep board ordering and queries simple for small-to-medium boards. Rebalance positions transactionally; investigate fractional ranks only if reorder contention becomes measurable.
 - Postgres full-text/trigram search can meet initial scoped search needs. Add a dedicated search service only when query volume/requirements justify it.

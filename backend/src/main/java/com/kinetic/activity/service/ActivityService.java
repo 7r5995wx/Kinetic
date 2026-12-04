@@ -14,7 +14,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,19 +31,69 @@ public class ActivityService {
     private final UserProfileLookup userLookup;
     private final AuthenticatedUser current;
     private final RealtimeEventPublisher eventPublisher;
+    private final ObjectMapper objectMapper;
 
     public ActivityService(
             WorkspaceActivityRepository activities,
             WorkspaceAccess access,
             UserProfileLookup userLookup,
             AuthenticatedUser current,
-            RealtimeEventPublisher eventPublisher
+            RealtimeEventPublisher eventPublisher,
+            ObjectMapper objectMapper
     ) {
         this.activities = activities;
         this.access = access;
         this.userLookup = userLookup;
         this.current = current;
         this.eventPublisher = eventPublisher;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional
+    public WorkspaceActivity record(
+            UUID workspaceId,
+            UUID actorId,
+            String type,
+            String description,
+            UUID projectId,
+            UUID taskId
+    ) {
+        return record(workspaceId, actorId, type, description, projectId, taskId, (String) null);
+    }
+
+    @Transactional
+    public WorkspaceActivity record(
+            UUID workspaceId,
+            UUID actorId,
+            String type,
+            String description,
+            UUID projectId,
+            UUID taskId,
+            Map<String, ?> payloadFields
+    ) {
+        return record(workspaceId, actorId, type, description, projectId, taskId, serializePayload(payloadFields));
+    }
+
+    public static Map<String, Object> payload(String key, Object value) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put(key, value != null ? value : "");
+        return fields;
+    }
+
+    public static Map<String, Object> payload(String key1, Object value1, String key2, Object value2) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put(key1, value1 != null ? value1 : "");
+        fields.put(key2, value2 != null ? value2 : "");
+        return fields;
+    }
+
+    private String serializePayload(Map<String, ?> fields) {
+        if (fields == null || fields.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        fields.forEach((k, v) -> normalized.put(k, v != null ? v : ""));
+        return objectMapper.writeValueAsString(normalized);
     }
 
     @Transactional

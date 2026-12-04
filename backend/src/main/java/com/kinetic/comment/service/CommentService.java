@@ -76,19 +76,12 @@ public class CommentService {
                 "Commented on task \"" + task.title() + "\"",
                 project.id(),
                 task.id(),
-                "{\"taskTitle\":\"" + escapeJson(task.title()) + "\"}"
+                ActivityService.payload("taskTitle", task.title())
         );
 
         UserProfileLookup.UserSummary author = userLookup.findSummary(current.id(), "Member");
 
         return CommentDtos.View.of(saved, author.displayName(), author.avatarUrl());
-    }
-
-    private String escapeJson(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 
     @Transactional(readOnly = true)

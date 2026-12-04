@@ -25,15 +25,14 @@ Unsafe authenticated requests (`POST`, `PATCH`, `PUT`, `DELETE`) require the CSR
 | `POST/DELETE /workspaces/{workspaceId}/logo` | Upload/remove workspace logo image (multipart/form-data, <= 2 MB) | Admin+ (`OWNER` / `ADMIN`) |
 | `GET/POST /workspaces/{workspaceId}/members` | List/add member | Member / owner |
 | `PATCH/DELETE /workspaces/{workspaceId}/members/{userId}` | Change/remove membership | Owner |
-| `GET/POST /workspaces/{workspaceId}/projects` | List/create projects | Member / editor+ |
-| `GET/PATCH/DELETE /projects/{projectId}` | Read/update/archive project | Member / editor+ |
-| `GET/POST /projects/{projectId}/columns` | List/create columns | Member / editor+ |
-| `PATCH/DELETE /columns/{columnId}` | Rename/reorder/archive column | Editor+ |
+| `GET/POST /workspaces/{workspaceId}/projects` | List/create projects (provisions `To do`, `In progress`, `Done` columns) | Member / editor+ |
+| `GET/PATCH/DELETE /projects/{projectId}` | Read/update/delete project | Member / admin+ (`GET` is member+) |
+| `GET /projects/{projectId}/columns` | List ordered Kanban columns for a project | Member |
 | `GET/POST /projects/{projectId}/tasks` | Search/list/create tasks | Member / editor+ |
-| `GET/PATCH/DELETE /tasks/{taskId}` | Read/update/archive task | Member / editor+ |
-| `POST /tasks/{taskId}/move` | Atomically move/reorder task | Editor+ |
+| `GET/PATCH/DELETE /tasks/{taskId}` | Read/update/delete task (`version` precondition required on mutations) | Member / editor+ |
+| `POST /tasks/{taskId}/move` | Atomically move/reorder task (`version` precondition required) | Editor+ |
 | `GET/POST /tasks/{taskId}/comments` | List/create comments | Member / editor+ |
-| `PATCH/DELETE /comments/{commentId}` | Edit/delete own comment | Author (owner may delete) |
+| `DELETE /comments/{commentId}` | Delete comment | Author, `ADMIN`, or `OWNER` |
 | `GET /workspaces/{workspaceId}/activities` | Paginated activity feed | Member |
 | `GET /workspaces/{workspaceId}/activities/export/csv` | Download activity audit as CSV | Member |
 | `GET /workspaces/{workspaceId}/activities/export/json` | Download activity audit as JSON | Member |
@@ -42,7 +41,6 @@ Unsafe authenticated requests (`POST`, `PATCH`, `PUT`, `DELETE`) require the CSR
 | `POST /workspaces/{workspaceId}/invitations/{invitationId}/resend` | Resend workspace invitation email | Admin+ (`OWNER` / `ADMIN`) |
 | `POST /invitations/lookup` | Public token inspection via request body (rate-limited: 10 req/60s) | Public |
 | `POST /invitations/accept` | Accept invitation via request body with matching authenticated email | Authenticated |
-| `GET /workspaces/{workspaceId}/sync` | Authoritative changed-resource snapshot | Member |
 
 `editor+` means `OWNER`, `ADMIN`, or `MEMBER` in the initial model. Fine-grained workspace permission checks are applied in the service layer after resolving membership from the resource's workspace; a guessed ID alone never grants access. Deletion is archival where history/references matter.
 
@@ -70,7 +68,7 @@ Successful registration and login return `id`, `displayName`, `email`, `avatarUr
 {"columnId":"uuid","position":3,"version":7}
 ```
 
-Task responses include `id`, `projectId`, `columnId`, `title`, `description`, `priority`, `assignee`, `dueDate`, `position`, `version`, `createdAt`, and `updatedAt`. Never expose password hashes, session data, or membership data beyond the caller's authorization.
+Task responses include `id`, `projectId`, `columnId`, `title`, `description`, `priority`, `assigneeId`, `dueDate`, `position`, `createdBy`, `version`, `createdAt`, and `updatedAt`. Never expose password hashes, session data, or membership data beyond the caller's authorization.
 
 ## Error envelope
 

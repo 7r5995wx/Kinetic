@@ -29,4 +29,4 @@ Every protected service resolves the target resource to its workspace and verifi
 
 ## Concurrency and audit
 
-Task mutations require the client-rendered optimistic-lock version. On a conflict return `409 TASK_VERSION_CONFLICT` and the current representation or a refetch location. Activity events record actor, action, target, and time in the same transaction as the mutation; they are not a replacement for security audit retention requirements.
+Task mutations require the client-rendered optimistic-lock version. On a conflict, the backend returns `409 VERSION_CONFLICT` in the standard `ApiError` envelope, prompting the client to refetch authoritative state before retrying. Activity events record actor, action, target, and time in the same transaction as the mutation; they are not a replacement for security audit retention requirements.

@@ -52,7 +52,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,11 +68,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Full-stack backend integration test verifying Kinetic's multi-actor end-to-end workflows (A-G):
- * Authentication & CSRF -> Workspaces & Invitations -> Branding & Avatars -> Kanban & Optimistic Locks
- * -> Comments & Activity CSV Formula Defense -> Realtime STOMP Ticket & Topic Isolation.
- */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -93,11 +87,9 @@ class KineticEndToEndWorkflowIntegrationTest {
 
     static class CapturingInvitationEmailSender implements InvitationEmailSender {
         private String lastToken;
-        private String lastRecipient;
 
         @Override
         public void sendInvitation(String recipientEmail, String workspaceName, String inviterName, String rawToken, Instant expiresAt) {
-            this.lastRecipient = recipientEmail;
             this.lastToken = rawToken;
         }
 
@@ -105,13 +97,8 @@ class KineticEndToEndWorkflowIntegrationTest {
             return lastToken;
         }
 
-        String lastRecipient() {
-            return lastRecipient;
-        }
-
         void reset() {
             lastToken = null;
-            lastRecipient = null;
         }
     }
 
@@ -179,8 +166,7 @@ class KineticEndToEndWorkflowIntegrationTest {
     }
 
     @Test
-    void fullMultiActorEndToEndWorkflow_AtoG() throws Exception {
-        // --- Workflow A: Authentication, CSRF, Session Lifecycle, Invalid Credentials ---
+    void accountLifecycle_enforcesCsrfSessionPersistenceAndInvalidCredentials() throws Exception {
         mockMvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
@@ -189,43 +175,43 @@ class KineticEndToEndWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.headerName").value("X-CSRF-TOKEN"));
 
-        // Register without CSRF must fail with 403
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"displayName\":\"No Csrf\",\"email\":\"nocsrf@example.com\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isForbidden());
 
-        MockHttpSession ownerSession = registerAndLogin("Owner User", "owner@example.com");
-        MockHttpSession outsiderSession = registerAndLogin("Outsider User", "outsider@example.com");
+        MockHttpSession session = registerAndLogin("Owner User", "owner@example.com");
+        mockMvc.perform(get("/api/v1/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("owner@example.com"));
 
-        // Logout invalidates session; wrong password fails 401; re-login succeeds
-        mockMvc.perform(post("/api/v1/auth/logout").session(ownerSession).with(csrf().asHeader()))
+        mockMvc.perform(post("/api/v1/auth/logout").session(session).with(csrf().asHeader()))
                 .andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/v1/auth/me").session(ownerSession))
+
+        mockMvc.perform(get("/api/v1/auth/me").session(session))
                 .andExpect(status().isUnauthorized());
+
         mockMvc.perform(post("/api/v1/auth/login")
                         .with(csrf().asHeader())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"owner@example.com\",\"password\":\"wrong-password-attempt\"}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
-        ownerSession = login("owner@example.com");
 
-        // --- Workflow B: Workspace Creation, Branding, Logo & Isolation ---
-        MvcResult wsResult = mockMvc.perform(post("/api/v1/workspaces")
-                        .session(ownerSession)
-                        .with(csrf().asHeader())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"Kinetic Core\"}"))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String workspaceId = JsonPath.read(wsResult.getResponse().getContentAsString(), "$.id");
+        MockHttpSession renewedSession = login("owner@example.com");
+        mockMvc.perform(get("/api/v1/auth/me").session(renewedSession))
+                .andExpect(status().isOk());
+    }
 
-        // Outsider cannot view or access workspace
+    @Test
+    void workspaceInvitationsAndTenantIsolation_enforcesRolesMismatchAndReplayGuards() throws Exception {
+        MockHttpSession ownerSession = registerAndLogin("Owner User", "owner@example.com");
+        MockHttpSession outsiderSession = registerAndLogin("Outsider User", "outsider@example.com");
+        String workspaceId = createWorkspace(ownerSession, "Kinetic Core");
+
         mockMvc.perform(get("/api/v1/workspaces/{id}", workspaceId).session(outsiderSession))
                 .andExpect(status().isNotFound());
 
-        // --- Workflow F: Invitation Creation, Inspection, Mismatch Rejection, Acceptance, Revocation ---
         mockMvc.perform(post("/api/v1/workspaces/{id}/invitations", workspaceId)
                         .session(ownerSession)
                         .with(csrf().asHeader())
@@ -235,7 +221,6 @@ class KineticEndToEndWorkflowIntegrationTest {
         String adminToken = emailSender.lastToken();
         assertThat(adminToken).isNotBlank();
 
-        // Public lookup succeeds via JSON POST (not URL path)
         mockMvc.perform(post("/api/v1/invitations/lookup")
                         .with(csrf().asHeader())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -245,7 +230,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.role").value("ADMIN"));
 
-        // Mismatched email acceptance returns 403
         mockMvc.perform(post("/api/v1/invitations/accept")
                         .session(outsiderSession)
                         .with(csrf().asHeader())
@@ -253,7 +237,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                         .content("{\"token\":\"" + adminToken + "\"}"))
                 .andExpect(status().isForbidden());
 
-        // Matching email accepts cleanly and single-use blocks replay with 409
         MockHttpSession adminSession = registerAndLogin("Admin User", "admin@example.com");
         mockMvc.perform(post("/api/v1/invitations/accept")
                         .session(adminSession)
@@ -270,42 +253,45 @@ class KineticEndToEndWorkflowIntegrationTest {
                         .content("{\"token\":\"" + adminToken + "\"}"))
                 .andExpect(status().isConflict());
 
-        // Add standard MEMBER via invitation + test resend & revoke lifecycle
-        MvcResult revokeInvite = mockMvc.perform(post("/api/v1/workspaces/{id}/invitations", workspaceId)
+        MvcResult tempInvite = mockMvc.perform(post("/api/v1/workspaces/{id}/invitations", workspaceId)
                         .session(ownerSession)
                         .with(csrf().asHeader())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"temp@example.com\",\"role\":\"MEMBER\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
-        String tempInvId = JsonPath.read(revokeInvite.getResponse().getContentAsString(), "$.id");
+        String tempInvId = JsonPath.read(tempInvite.getResponse().getContentAsString(), "$.id");
+
         mockMvc.perform(post("/api/v1/workspaces/{id}/invitations/{invId}/resend", workspaceId, tempInvId)
                         .session(ownerSession)
                         .with(csrf().asHeader()))
                 .andExpect(status().isOk());
         String tempResentToken = emailSender.lastToken();
+
         mockMvc.perform(delete("/api/v1/workspaces/{id}/invitations/{invId}", workspaceId, tempInvId)
                         .session(ownerSession)
                         .with(csrf().asHeader()))
                 .andExpect(status().isNoContent());
+
         mockMvc.perform(post("/api/v1/invitations/accept")
                         .session(outsiderSession)
                         .with(csrf().asHeader())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"" + tempResentToken + "\"}"))
                 .andExpect(status().isConflict());
+    }
 
+    @Test
+    void profilesAvatarsAndBranding_enforcesPermissionsAndSharedWorkspaceMediaAccess() throws Exception {
+        MockHttpSession ownerSession = registerAndLogin("Owner User", "owner@example.com");
+        MockHttpSession adminSession = registerAndLogin("Admin User", "admin@example.com");
         MockHttpSession memberSession = registerAndLogin("Member User", "member@example.com");
-        mockMvc.perform(post("/api/v1/workspaces/{id}/members", workspaceId)
-                        .session(ownerSession)
-                        .with(csrf().asHeader())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"member@example.com\",\"role\":\"MEMBER\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.displayName").value("Member User"));
+        MockHttpSession outsiderSession = registerAndLogin("Outsider User", "outsider@example.com");
 
-        // --- Workflow G: Profiles, Avatars & Workspace Branding RBAC ---
-        // Owner updates profile + uploads avatar
+        String workspaceId = createWorkspace(ownerSession, "Brand Workspace");
+        addMember(ownerSession, workspaceId, "admin@example.com", "ADMIN");
+        addMember(ownerSession, workspaceId, "member@example.com", "MEMBER");
+
         MvcResult avatarRes = mockMvc.perform(multipart("/api/v1/profile/avatar")
                         .file(createImageMultipart("file", "owner.png", "image/png", "png"))
                         .session(ownerSession)
@@ -322,15 +308,14 @@ class KineticEndToEndWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Chief Owner"));
 
-        // Teammate in workspace CAN fetch Owner's avatar; Outsider CANNOT (404)
         mockMvc.perform(get(ownerAvatarUrl).session(memberSession))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
         mockMvc.perform(get(ownerAvatarUrl).session(outsiderSession))
                 .andExpect(status().isNotFound());
 
-        // Admin updates branding & uploads logo; Member gets 403 on write, 200 on GET logo
         mockMvc.perform(patch("/api/v1/workspaces/{id}/branding", workspaceId)
                         .session(adminSession)
                         .with(csrf().asHeader())
@@ -355,8 +340,25 @@ class KineticEndToEndWorkflowIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Unauthorized\",\"description\":\"No\"}"))
                 .andExpect(status().isForbidden());
+    }
 
-        // --- Workflow C & D: Kanban Board, Optimistic Locking, Realtime Ticket & Subscriptions ---
+    @Test
+    void kanbanCollaborationCommentsCsvAndRealtime_enforcesOptimisticLockingAndTopicIsolation() throws Exception {
+        MockHttpSession ownerSession = registerAndLogin("Chief Owner", "owner@example.com");
+        MockHttpSession memberSession = registerAndLogin("Member User", "member@example.com");
+        MockHttpSession outsiderSession = registerAndLogin("Outsider User", "outsider@example.com");
+
+        MvcResult avatarRes = mockMvc.perform(multipart("/api/v1/profile/avatar")
+                        .file(createImageMultipart("file", "owner.png", "image/png", "png"))
+                        .session(ownerSession)
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String ownerAvatarUrl = JsonPath.read(avatarRes.getResponse().getContentAsString(), "$.avatarUrl");
+
+        String workspaceId = createWorkspace(ownerSession, "Engineering Workspace");
+        addMember(ownerSession, workspaceId, "member@example.com", "MEMBER");
+
         MvcResult projRes = mockMvc.perform(post("/api/v1/workspaces/{id}/projects", workspaceId)
                         .session(ownerSession)
                         .with(csrf().asHeader())
@@ -372,45 +374,22 @@ class KineticEndToEndWorkflowIntegrationTest {
         String colTodoId = JsonPath.read(colsRes.getResponse().getContentAsString(), "$[0].id");
         String colInProgressId = JsonPath.read(colsRes.getResponse().getContentAsString(), "$[1].id");
 
-        // Redeem WebSocket ticket via REST for member and outsider
-        MvcResult memberTicketRes = mockMvc.perform(post("/api/v1/auth/ws-ticket")
-                        .session(memberSession)
-                        .with(csrf().asHeader()))
-                .andExpect(status().isOk())
-                .andReturn();
-        String memberWsTicket = JsonPath.read(memberTicketRes.getResponse().getContentAsString(), "$.ticket");
+        String memberWsTicket = issueWsTicket(memberSession);
+        var memberStompPrincipal = connectWithTicket(memberWsTicket);
 
-        StompHeaderAccessor memberConnect = StompHeaderAccessor.create(StompCommand.CONNECT);
-        memberConnect.setNativeHeader("ticket", memberWsTicket);
-        Message<?> memberConnected = channelInterceptor.preSend(
-                MessageBuilder.createMessage(new byte[0], memberConnect.getMessageHeaders()), null);
-        var memberStompPrincipal = StompHeaderAccessor.wrap(memberConnected).getUser();
-
-        // Replay of single-use ticket rejected
         StompHeaderAccessor replayConnect = StompHeaderAccessor.create(StompCommand.CONNECT);
         replayConnect.setNativeHeader("ticket", memberWsTicket);
         assertThatThrownBy(() -> channelInterceptor.preSend(
                 MessageBuilder.createMessage(new byte[0], replayConnect.getMessageHeaders()), null))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
 
-        // Member subscription succeeds; Outsider subscription blocked
         StompHeaderAccessor memberSub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         memberSub.setDestination("/topic/projects/" + projectId);
         memberSub.setUser(memberStompPrincipal);
         assertThatCode(() -> channelInterceptor.preSend(
                 MessageBuilder.createMessage(new byte[0], memberSub.getMessageHeaders()), null)).doesNotThrowAnyException();
 
-        MvcResult outsiderTicketRes = mockMvc.perform(post("/api/v1/auth/ws-ticket")
-                        .session(outsiderSession)
-                        .with(csrf().asHeader()))
-                .andExpect(status().isOk())
-                .andReturn();
-        String outsiderWsTicket = JsonPath.read(outsiderTicketRes.getResponse().getContentAsString(), "$.ticket");
-        StompHeaderAccessor outsiderConnect = StompHeaderAccessor.create(StompCommand.CONNECT);
-        outsiderConnect.setNativeHeader("ticket", outsiderWsTicket);
-        var outsiderPrincipal = StompHeaderAccessor.wrap(
-                channelInterceptor.preSend(MessageBuilder.createMessage(new byte[0], outsiderConnect.getMessageHeaders()), null)
-        ).getUser();
+        var outsiderPrincipal = connectWithTicket(issueWsTicket(outsiderSession));
         StompHeaderAccessor outsiderSub = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         outsiderSub.setDestination("/topic/projects/" + projectId);
         outsiderSub.setUser(outsiderPrincipal);
@@ -418,7 +397,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                 MessageBuilder.createMessage(new byte[0], outsiderSub.getMessageHeaders()), null))
                 .isInstanceOf(RuntimeException.class);
 
-        // Member attempts direct client broadcast -> denied
         StompHeaderAccessor clientSend = StompHeaderAccessor.create(StompCommand.SEND);
         clientSend.setDestination("/topic/projects/" + projectId);
         clientSend.setUser(memberStompPrincipal);
@@ -426,7 +404,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                 MessageBuilder.createMessage(new byte[0], clientSend.getMessageHeaders()), null))
                 .isInstanceOf(AccessDeniedException.class);
 
-        // Create task with spreadsheet formula payload to test Task + Activity CSV injection defense
         String taskBody = "{\"title\":\"=SUM(A1:A2) Task\",\"description\":\"Initial\",\"columnId\":\"" + colTodoId + "\",\"priority\":\"HIGH\"}";
         MvcResult taskRes = mockMvc.perform(post("/api/v1/projects/{id}/tasks", projectId)
                         .session(memberSession)
@@ -438,7 +415,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                 .andReturn();
         String taskId = JsonPath.read(taskRes.getResponse().getContentAsString(), "$.id");
 
-        // Concurrent update / optimistic lock conflict test
         mockMvc.perform(patch("/api/v1/tasks/{id}", taskId)
                         .session(memberSession)
                         .with(csrf().asHeader())
@@ -447,7 +423,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.version").value(1));
 
-        // Stale update from owner with version 0 returns 409 conflict
         mockMvc.perform(patch("/api/v1/tasks/{id}", taskId)
                         .session(ownerSession)
                         .with(csrf().asHeader())
@@ -455,7 +430,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                         .content("{\"title\":\"Stale overwrite\",\"description\":\"Owner edit\",\"priority\":\"LOW\",\"version\":0}"))
                 .andExpect(status().isConflict());
 
-        // Move task across columns using current version 1
         mockMvc.perform(post("/api/v1/tasks/{id}/move", taskId)
                         .session(ownerSession)
                         .with(csrf().asHeader())
@@ -464,7 +438,6 @@ class KineticEndToEndWorkflowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.columnId").value(colInProgressId));
 
-        // --- Workflow E: Comments, Activity Audit, Avatar Propagation & CSV Export ---
         mockMvc.perform(post("/api/v1/tasks/{id}/comments", taskId)
                         .session(ownerSession)
                         .with(csrf().asHeader())
@@ -484,12 +457,10 @@ class KineticEndToEndWorkflowIntegrationTest {
         assertThat(csvContent).contains("=SUM(A1:A2) Task");
         assertThat(csvContent).contains("comment.created");
 
-        // Confirm realtime post-commit events were emitted on brokerChannel
         assertThat(brokerPayloads).anyMatch(p -> p.contains("task.created"));
         assertThat(brokerPayloads).anyMatch(p -> p.contains("task.moved"));
         assertThat(brokerPayloads).anyMatch(p -> p.contains("comment.created"));
 
-        // Verify activity audit records survive after task deletion
         MvcResult reloadedTask = mockMvc.perform(get("/api/v1/tasks/{id}", taskId).session(ownerSession))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -503,6 +474,43 @@ class KineticEndToEndWorkflowIntegrationTest {
         mockMvc.perform(get("/api/v1/workspaces/{id}/activities", workspaceId).session(memberSession))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].type").value("task.deleted"));
+    }
+
+    private String createWorkspace(MockHttpSession session, String name) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/workspaces")
+                        .session(session)
+                        .with(csrf().asHeader())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+    }
+
+    private void addMember(MockHttpSession ownerSession, String workspaceId, String email, String role) throws Exception {
+        mockMvc.perform(post("/api/v1/workspaces/{id}/members", workspaceId)
+                        .session(ownerSession)
+                        .with(csrf().asHeader())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"role\":\"" + role + "\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private String issueWsTicket(MockHttpSession session) throws Exception {
+        MvcResult ticketRes = mockMvc.perform(post("/api/v1/auth/ws-ticket")
+                        .session(session)
+                        .with(csrf().asHeader()))
+                .andExpect(status().isOk())
+                .andReturn();
+        return JsonPath.read(ticketRes.getResponse().getContentAsString(), "$.ticket");
+    }
+
+    private java.security.Principal connectWithTicket(String wsTicket) {
+        StompHeaderAccessor connectHeaders = StompHeaderAccessor.create(StompCommand.CONNECT);
+        connectHeaders.setNativeHeader("ticket", wsTicket);
+        Message<?> connected = channelInterceptor.preSend(
+                MessageBuilder.createMessage(new byte[0], connectHeaders.getMessageHeaders()), null);
+        return StompHeaderAccessor.wrap(connected).getUser();
     }
 
     private MockHttpSession registerAndLogin(String displayName, String email) throws Exception {
