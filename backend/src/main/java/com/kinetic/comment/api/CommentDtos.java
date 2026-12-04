@@ -25,16 +25,18 @@ public final class CommentDtos {
             String content,
             UUID authorId,
             String authorName,
+            String authorAvatarUrl,
             Instant createdAt,
             Instant updatedAt
     ) {
-        public static View of(Comment comment, String authorName) {
+        public static View of(Comment comment, String authorName, String authorAvatarUrl) {
             return new View(
                     comment.id(),
                     comment.taskId(),
                     comment.content(),
                     comment.authorId(),
                     authorName,
+                    authorAvatarUrl,
                     comment.createdAt(),
                     comment.updatedAt()
             );

@@ -18,6 +18,12 @@ public class Workspace {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "description", length = 500)
+    private String description;
+
+    @Column(name = "logo_media_id")
+    private UUID logoMediaId;
+
     @Column(name = "created_by", nullable = false)
     private UUID createdBy;
 
@@ -45,12 +51,36 @@ public class Workspace {
         this.updatedAt = Instant.now();
     }
 
+    public void updateBranding(String name, String description) {
+        this.name = name;
+        this.description = description;
+        this.updatedAt = Instant.now();
+    }
+
+    public void updateLogoMediaId(UUID logoMediaId) {
+        this.logoMediaId = logoMediaId;
+        this.updatedAt = Instant.now();
+    }
+
+    public void clearLogo() {
+        this.logoMediaId = null;
+        this.updatedAt = Instant.now();
+    }
+
     public UUID id() {
         return id;
     }
 
     public String name() {
         return name;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    public UUID logoMediaId() {
+        return logoMediaId;
     }
 
     public UUID createdBy() {

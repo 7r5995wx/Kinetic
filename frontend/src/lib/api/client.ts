@@ -2,11 +2,13 @@ import {
   ApiErrorResponse,
   CsrfResponse,
   UserResponse,
+  ProfileUpdateRequest,
   LoginRequest,
   RegisterRequest,
   WorkspaceView,
   WorkspaceCreateRequest,
   WorkspaceUpdateRequest,
+  WorkspaceBrandingUpdateRequest,
   WorkspaceMemberView,
   MemberChangeRequest,
   WorkspaceRole,
@@ -119,7 +121,8 @@ export async function apiClient<T>(
   const headers = new Headers(customHeaders);
   headers.set("Accept", "application/json");
 
-  if (body !== undefined) {
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -137,11 +140,18 @@ export async function apiClient<T>(
   }
 
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const requestBody: BodyInit | undefined =
+    body === undefined
+      ? undefined
+      : isFormData
+        ? (body as FormData)
+        : JSON.stringify(body);
+
   const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     method,
     headers,
     credentials: "include",
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: requestBody,
     ...rest,
   });
 
@@ -183,6 +193,22 @@ export const authApi = {
     }),
 };
 
+export const profileApi = {
+  get: () => apiClient<UserResponse>("/profile"),
+  update: (data: ProfileUpdateRequest) =>
+    apiClient<UserResponse>("/profile", { method: "PATCH", body: data }),
+  uploadAvatar: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient<UserResponse>("/profile/avatar", {
+      method: "POST",
+      body: formData,
+    });
+  },
+  removeAvatar: () =>
+    apiClient<UserResponse>("/profile/avatar", { method: "DELETE" }),
+};
+
 export const workspaceApi = {
   list: () => apiClient<WorkspaceView[]>("/workspaces"),
   get: (id: string) => apiClient<WorkspaceView>(`/workspaces/${id}`),
@@ -190,6 +216,23 @@ export const workspaceApi = {
     apiClient<WorkspaceView>("/workspaces", { method: "POST", body: data }),
   update: (id: string, data: WorkspaceUpdateRequest) =>
     apiClient<WorkspaceView>(`/workspaces/${id}`, { method: "PATCH", body: data }),
+  updateBranding: (id: string, data: WorkspaceBrandingUpdateRequest) =>
+    apiClient<WorkspaceView>(`/workspaces/${id}/branding`, {
+      method: "PATCH",
+      body: data,
+    }),
+  uploadLogo: (id: string, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiClient<WorkspaceView>(`/workspaces/${id}/logo`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+  removeLogo: (id: string) =>
+    apiClient<WorkspaceView>(`/workspaces/${id}/logo`, {
+      method: "DELETE",
+    }),
   members: (id: string) =>
     apiClient<WorkspaceMemberView[]>(`/workspaces/${id}/members`),
   addMember: (id: string, data: MemberChangeRequest) =>

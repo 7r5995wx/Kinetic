@@ -8,14 +8,14 @@ import {
   Trash2,
   AlertTriangle,
   RefreshCw,
-  Edit2,
-  Check,
   Mail,
   RotateCcw,
   XCircle,
   Clock,
   Shield,
   Send,
+  Camera,
+  Loader2,
 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
@@ -46,8 +46,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import { useToast } from "@/components/ui/toast";
+import { useAuth } from "@/lib/auth/auth-context";
 import { workspaceApi, invitationApi, ApiError } from "@/lib/api/client";
+import { validateImageFile } from "@/lib/media/image-validation";
 import {
   WorkspaceMemberView,
   WorkspaceRole,
@@ -68,10 +72,15 @@ export default function WorkspaceSettingsPage({
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Workspace Rename state
-  const [isEditingName, setIsEditingName] = React.useState(false);
-  const [newName, setNewName] = React.useState("");
-  const [nameLoading, setNameLoading] = React.useState(false);
+  // Workspace Branding & Properties state
+  const [brandingName, setBrandingName] = React.useState("");
+  const [brandingDescription, setBrandingDescription] = React.useState("");
+  const [brandingSaving, setBrandingSaving] = React.useState(false);
+  const [brandingError, setBrandingError] = React.useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = React.useState(false);
+  const [logoRemoving, setLogoRemoving] = React.useState(false);
+  const [confirmRemoveLogo, setConfirmRemoveLogo] = React.useState(false);
+  const logoInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Add Member Dialog state (Direct addition for registered accounts)
   const [addDialogOpen, setAddDialogOpen] = React.useState(false);
@@ -95,6 +104,18 @@ export default function WorkspaceSettingsPage({
   const [removeLoading, setRemoveLoading] = React.useState(false);
 
   const { toast } = useToast();
+  const { user } = useAuth();
+
+  const currentMembership = React.useMemo(
+    () => members.find((m) => m.userId === user?.id),
+    [members, user?.id]
+  );
+  const canManageBranding =
+    !currentMembership ||
+    currentMembership.role === "OWNER" ||
+    currentMembership.role === "ADMIN";
+  const canManageRoles =
+    !currentMembership || currentMembership.role === "OWNER";
 
   const loadData = React.useCallback(async () => {
     setLoading(true);
@@ -106,7 +127,8 @@ export default function WorkspaceSettingsPage({
         invitationApi.list(params.workspaceId).catch(() => []),
       ]);
       setWorkspace(ws);
-      setNewName(ws.name);
+      setBrandingName(ws.name);
+      setBrandingDescription(ws.description || "");
       setMembers(mems);
       setInvitations(invs);
     } catch (err) {
@@ -124,35 +146,101 @@ export default function WorkspaceSettingsPage({
     loadData();
   }, [loadData]);
 
-  const handleUpdateName = async (e: React.FormEvent) => {
+  const handleSaveBranding = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || newName.trim() === workspace?.name) {
-      setIsEditingName(false);
+    setBrandingError(null);
+
+    const trimmedName = brandingName.trim();
+    if (!trimmedName || trimmedName.length > 100) {
+      setBrandingError("Workspace name must be between 1 and 100 characters.");
+      return;
+    }
+    const trimmedDesc = brandingDescription.trim();
+    if (trimmedDesc.length > 500) {
+      setBrandingError("Workspace description must be at most 500 characters.");
       return;
     }
 
-    setNameLoading(true);
+    setBrandingSaving(true);
     try {
-      const updated = await workspaceApi.update(params.workspaceId, {
-        name: newName.trim(),
+      const updated = await workspaceApi.updateBranding(params.workspaceId, {
+        name: trimmedName,
+        description: trimmedDesc || null,
       });
       setWorkspace(updated);
-      setIsEditingName(false);
+      setBrandingName(updated.name);
+      setBrandingDescription(updated.description || "");
       toast({
-        title: "Workspace renamed",
-        description: `Name updated to "${updated.name}".`,
+        title: "Workspace branding updated",
+        description: `Saved details for "${updated.name}".`,
         type: "success",
       });
     } catch (err) {
       if (err instanceof ApiError) {
-        toast({
-          title: "Update failed",
-          description: err.message,
-          type: "error",
-        });
+        setBrandingError(err.message || "Failed to update workspace branding.");
+      } else {
+        setBrandingError("Failed to update workspace branding.");
       }
     } finally {
-      setNameLoading(false);
+      setBrandingSaving(false);
+    }
+  };
+
+  const handleLogoSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setBrandingError(null);
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setBrandingError(validationError);
+      return;
+    }
+
+    setLogoUploading(true);
+    try {
+      const updated = await workspaceApi.uploadLogo(params.workspaceId, file);
+      setWorkspace(updated);
+      setConfirmRemoveLogo(false);
+      toast({
+        title: "Workspace logo updated",
+        description: "The new logo is now active across the workspace.",
+        type: "success",
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setBrandingError(err.message || "Failed to upload workspace logo.");
+      } else {
+        setBrandingError("Failed to upload workspace logo.");
+      }
+    } finally {
+      setLogoUploading(false);
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setBrandingError(null);
+    setLogoRemoving(true);
+    try {
+      const updated = await workspaceApi.removeLogo(params.workspaceId);
+      setWorkspace(updated);
+      setConfirmRemoveLogo(false);
+      toast({
+        title: "Workspace logo removed",
+        description: "Reverted to workspace monogram initials.",
+        type: "info",
+      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setBrandingError(err.message || "Failed to remove workspace logo.");
+      } else {
+        setBrandingError("Failed to remove workspace logo.");
+      }
+    } finally {
+      setLogoRemoving(false);
     }
   };
 
@@ -419,69 +507,185 @@ export default function WorkspaceSettingsPage({
           </AlertDescription>
         </Alert>
 
-        {/* Workspace Name & Properties Card */}
+        {/* Workspace Branding & Properties Card */}
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold">
-              Workspace Properties
+              Workspace Branding
             </CardTitle>
             <CardDescription className="text-xs">
-              General details for this collaborative workspace boundary.
+              Customize your workspace name, description, and logo displayed in
+              navigation and dashboards.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {isEditingName ? (
-              <form
-                onSubmit={handleUpdateName}
-                className="flex items-center gap-2 max-w-md"
-              >
+          <CardContent className="space-y-5">
+            {!canManageBranding && (
+              <Alert>
+                <Shield className="h-4 w-4" />
+                <AlertDescription className="text-xs">
+                  Only workspace owners and admins can edit workspace branding
+                  or logos.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {brandingError && (
+              <Alert variant="destructive">
+                <AlertDescription className="text-xs">
+                  {brandingError}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/70 bg-muted/20 p-4">
+              <div className="flex items-center gap-3.5">
+                <WorkspaceLogo
+                  name={brandingName || workspace?.name}
+                  logoUrl={workspace?.logoUrl}
+                  size="lg"
+                />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">
+                    Workspace Logo
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    JPEG, PNG, or WebP up to 2 MB. Resized and sanitized safely.
+                  </p>
+                </div>
+              </div>
+
+              {canManageBranding && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleLogoSelected}
+                    aria-label="Upload workspace logo"
+                    className="sr-only"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={logoUploading || logoRemoving}
+                    onClick={() => logoInputRef.current?.click()}
+                    className="text-xs"
+                  >
+                    {logoUploading ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Camera className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    {workspace?.logoUrl ? "Change Logo" : "Upload Logo"}
+                  </Button>
+
+                  {workspace?.logoUrl && !confirmRemoveLogo && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={logoUploading || logoRemoving}
+                      onClick={() => setConfirmRemoveLogo(true)}
+                      className="text-xs text-destructive hover:text-destructive"
+                    >
+                      <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                      Remove Logo
+                    </Button>
+                  )}
+
+                  {workspace?.logoUrl && confirmRemoveLogo && (
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={logoRemoving}
+                        onClick={handleRemoveLogo}
+                        className="text-xs"
+                      >
+                        {logoRemoving && (
+                          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                        )}
+                        Confirm Remove
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={logoRemoving}
+                        onClick={() => setConfirmRemoveLogo(false)}
+                        className="text-xs"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSaveBranding} className="space-y-4 max-w-lg">
+              <div className="space-y-1.5">
+                <Label htmlFor="workspace-branding-name" className="text-xs">
+                  Workspace Name
+                </Label>
                 <Input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  id="workspace-branding-name"
+                  value={brandingName}
+                  onChange={(e) => setBrandingName(e.target.value)}
                   maxLength={100}
                   required
-                  disabled={nameLoading}
+                  disabled={!canManageBranding || brandingSaving}
                   className="text-sm"
-                  autoFocus
                 />
-                <Button type="submit" size="sm" isLoading={nameLoading}>
-                  <Check className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsEditingName(false)}
-                  disabled={nameLoading}
-                >
-                  Cancel
-                </Button>
-              </form>
-            ) : (
-              <div className="flex items-center justify-between max-w-md">
-                <div>
-                  <p className="text-xs text-muted-foreground">Workspace Name</p>
-                  <div className="font-medium text-sm text-foreground">
-                    {workspace?.name || <Skeleton className="h-4 w-32 mt-1" />}
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsEditingName(true)}
-                  className="h-8 text-xs"
-                >
-                  <Edit2 className="h-3.5 w-3.5 mr-1" />
-                  Rename
-                </Button>
               </div>
-            )}
-            <div className="text-xs text-muted-foreground pt-1">
-              Workspace ID:{" "}
-              <code className="font-mono text-[11px] text-foreground">
-                {params.workspaceId}
-              </code>
-            </div>
+
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="workspace-branding-description"
+                  className="text-xs"
+                >
+                  Description
+                </Label>
+                <textarea
+                  id="workspace-branding-description"
+                  value={brandingDescription}
+                  onChange={(e) => setBrandingDescription(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  disabled={!canManageBranding || brandingSaving}
+                  placeholder="Describe what this workspace is used for..."
+                  className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Optional summary shown on workspace cards and overview header
+                  (max 500 characters).
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs text-muted-foreground">
+                  Workspace ID:{" "}
+                  <code className="font-mono text-[11px] text-foreground">
+                    {params.workspaceId}
+                  </code>
+                </span>
+                {canManageBranding && (
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={brandingSaving}
+                    className="text-xs"
+                  >
+                    {brandingSaving && (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    )}
+                    Save Branding
+                  </Button>
+                )}
+              </div>
+            </form>
           </CardContent>
         </Card>
 
@@ -535,7 +739,14 @@ export default function WorkspaceSettingsPage({
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">
-                          {inv.inviterName}
+                          <div className="flex items-center gap-2">
+                            <UserAvatar
+                              name={inv.inviterName}
+                              avatarUrl={inv.inviterAvatarUrl}
+                              size="xs"
+                            />
+                            <span>{inv.inviterName}</span>
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <Badge
@@ -631,7 +842,7 @@ export default function WorkspaceSettingsPage({
                 <table className="w-full text-left text-xs">
                   <thead className="border-y bg-muted/40 text-muted-foreground font-medium">
                     <tr>
-                      <th className="px-4 py-2.5">User ID</th>
+                      <th className="px-4 py-2.5">Member</th>
                       <th className="px-4 py-2.5">Role</th>
                       <th className="px-4 py-2.5 text-right">Actions</th>
                     </tr>
@@ -642,12 +853,29 @@ export default function WorkspaceSettingsPage({
                         key={m.userId}
                         className="hover:bg-muted/20 transition-colors"
                       >
-                        <td className="px-4 py-3 font-mono text-xs text-foreground">
-                          {m.userId}
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar
+                              name={m.displayName || m.userId}
+                              avatarUrl={m.avatarUrl}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              {m.displayName && (
+                                <p className="text-xs font-medium text-foreground truncate">
+                                  {m.displayName}
+                                </p>
+                              )}
+                              <p className="font-mono text-[11px] text-muted-foreground">
+                                {m.userId}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <Select
                             value={m.role}
+                            disabled={!canManageRoles}
                             onValueChange={(val) =>
                               handleChangeRole(m.userId, val as WorkspaceRole)
                             }
@@ -666,6 +894,7 @@ export default function WorkspaceSettingsPage({
                           <Button
                             variant="ghost"
                             size="icon"
+                            disabled={!canManageRoles}
                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
                             onClick={() => setMemberToRemove(m)}
                             aria-label={`Remove user ${m.userId}`}

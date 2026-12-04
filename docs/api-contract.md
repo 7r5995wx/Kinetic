@@ -14,10 +14,15 @@ Unsafe authenticated requests (`POST`, `PATCH`, `PUT`, `DELETE`) require the CSR
 | `POST /auth/register` | Register user and start session | Public |
 | `POST /auth/login` | Start session | Public |
 | `POST /auth/logout` | End current session | Authenticated |
-| `GET /auth/me` | Read current user's profile | Authenticated |
-| `PATCH /me` | Update own profile (planned) | Authenticated |
+| `GET /auth/me` | Read current user's profile (`UserResponse`) | Authenticated |
+| `GET/PATCH /profile` | Read/update current user's display name | Authenticated |
+| `POST/DELETE /profile/avatar` | Upload/remove user avatar image (multipart/form-data, <= 2 MB) | Authenticated |
+| `GET /media/avatars/{mediaId}` | Retrieve user avatar image | Authenticated (self or shared workspace member) |
 | `GET/POST /workspaces` | List/create workspaces | Authenticated |
-| `GET/PATCH /workspaces/{workspaceId}` | Read/update workspace | Member / owner |
+| `GET/PATCH /workspaces/{workspaceId}` | Read/update workspace | Member / admin+ |
+| `PATCH /workspaces/{workspaceId}/branding` | Update workspace name and optional description | Admin+ (`OWNER` / `ADMIN`) |
+| `GET /workspaces/{workspaceId}/logo` | Retrieve workspace logo image | Member |
+| `POST/DELETE /workspaces/{workspaceId}/logo` | Upload/remove workspace logo image (multipart/form-data, <= 2 MB) | Admin+ (`OWNER` / `ADMIN`) |
 | `GET/POST /workspaces/{workspaceId}/members` | List/add member | Member / owner |
 | `PATCH/DELETE /workspaces/{workspaceId}/members/{userId}` | Change/remove membership | Owner |
 | `GET/POST /workspaces/{workspaceId}/projects` | List/create projects | Member / editor+ |
@@ -51,7 +56,7 @@ Unsafe authenticated requests (`POST`, `PATCH`, `PUT`, `DELETE`) require the CSR
 {"displayName":"Ada Lovelace","email":"ada@example.com","password":"at-least-12-characters"}
 ```
 
-Successful registration and login return `id`, `displayName`, `email`, and `createdAt` and establish a server session. Registration validates a nonblank name (maximum 100 characters), email (maximum 320 characters), and password (12–72 characters). Email is trimmed and normalized to lowercase before the uniqueness check. Duplicate email returns `409 EMAIL_ALREADY_REGISTERED`; failed login returns generic `401 INVALID_CREDENTIALS`.
+Successful registration and login return `id`, `displayName`, `email`, `avatarUrl`, and `createdAt` and establish a server session. Registration validates a nonblank name (maximum 100 characters), email (maximum 320 characters), and password (12–72 characters). Email is trimmed and normalized to lowercase before the uniqueness check. Duplicate email returns `409 EMAIL_ALREADY_REGISTERED`; failed login returns generic `401 INVALID_CREDENTIALS`.
 
 `POST /projects/{projectId}/tasks`:
 

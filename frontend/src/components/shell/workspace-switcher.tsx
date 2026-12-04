@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, ChevronsUpDown, PlusCircle, Building2 } from "lucide-react";
+import { Check, ChevronsUpDown, PlusCircle } from "lucide-react";
+import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,13 +32,11 @@ export function WorkspaceSwitcher({
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center justify-between rounded-lg border border-border/80 bg-background/50 px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring">
         <div className="flex items-center gap-2.5 truncate">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary font-semibold text-xs border border-primary/20">
-            {activeWorkspace ? (
-              activeWorkspace.name.substring(0, 2).toUpperCase()
-            ) : (
-              <Building2 className="h-4 w-4" />
-            )}
-          </div>
+          <WorkspaceLogo
+            name={activeWorkspace?.name}
+            logoUrl={activeWorkspace?.logoUrl}
+            size="sm"
+          />
           <div className="truncate">
             <p className="truncate font-medium text-xs text-foreground">
               {activeWorkspace ? activeWorkspace.name : "Select Workspace"}
@@ -60,9 +59,12 @@ export function WorkspaceSwitcher({
           <DropdownMenuItem key={ws.id} asChild>
             <Link
               href={`/workspaces/${ws.id}`}
-              className="flex items-center justify-between cursor-pointer"
+              className="flex items-center justify-between gap-2 cursor-pointer"
             >
-              <span className="truncate text-xs font-medium">{ws.name}</span>
+              <span className="flex items-center gap-2 min-w-0">
+                <WorkspaceLogo name={ws.name} logoUrl={ws.logoUrl} size="xs" />
+                <span className="truncate text-xs font-medium">{ws.name}</span>
+              </span>
               {activeWorkspace?.id === ws.id && (
                 <Check className="h-3.5 w-3.5 text-primary shrink-0" />
               )}

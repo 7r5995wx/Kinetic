@@ -27,6 +27,9 @@ public class UserAccount {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
+    @Column(name = "avatar_media_id")
+    private UUID avatarMediaId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -68,7 +71,30 @@ public class UserAccount {
         return passwordHash;
     }
 
+    public UUID avatarMediaId() {
+        return avatarMediaId;
+    }
+
+    public void updateDisplayName(String displayName) {
+        this.displayName = displayName;
+        this.updatedAt = Instant.now();
+    }
+
+    public void updateAvatarMediaId(UUID avatarMediaId) {
+        this.avatarMediaId = avatarMediaId;
+        this.updatedAt = Instant.now();
+    }
+
+    public void clearAvatar() {
+        this.avatarMediaId = null;
+        this.updatedAt = Instant.now();
+    }
+
     public Instant createdAt() {
         return createdAt;
+    }
+
+    public Instant updatedAt() {
+        return updatedAt;
     }
 }

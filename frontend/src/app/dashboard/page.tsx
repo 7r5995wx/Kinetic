@@ -33,6 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import { useToast } from "@/components/ui/toast";
 import { workspaceApi, ApiError } from "@/lib/api/client";
 import { WorkspaceView } from "@/types/api";
@@ -194,17 +195,30 @@ export default function DashboardPage() {
                   className="hover:border-primary/50 transition-colors flex flex-col justify-between"
                 >
                   <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-base font-semibold">
-                        {ws.name}
-                      </CardTitle>
+                    <div className="flex items-start gap-3">
+                      <WorkspaceLogo
+                        name={ws.name}
+                        logoUrl={ws.logoUrl}
+                        size="md"
+                        className="mt-0.5"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <CardTitle className="text-base font-semibold truncate">
+                          {ws.name}
+                        </CardTitle>
+                        <CardDescription className="text-xs flex items-center gap-1.5 pt-1">
+                          <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
+                          Created {new Date(ws.createdAt).toLocaleDateString()}
+                        </CardDescription>
+                      </div>
                     </div>
-                    <CardDescription className="text-xs flex items-center gap-1.5 pt-1">
-                      <Clock className="h-3 w-3 text-muted-foreground" />
-                      Created {new Date(ws.createdAt).toLocaleDateString()}
-                    </CardDescription>
                   </CardHeader>
-                  <CardContent className="pb-3 text-xs text-muted-foreground">
+                  <CardContent className="pb-3 text-xs text-muted-foreground space-y-1.5">
+                    {ws.description && (
+                      <p className="text-xs text-muted-foreground line-clamp-2">
+                        {ws.description}
+                      </p>
+                    )}
                     <p className="font-mono text-[10px] text-muted-foreground/70">
                       ID: {ws.id}
                     </p>

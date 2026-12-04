@@ -15,6 +15,7 @@ public final class ActivityDtos {
             UUID workspaceId,
             UUID actorId,
             String actorName,
+            String actorAvatarUrl,
             String type,
             String description,
             UUID projectId,
@@ -22,12 +23,13 @@ public final class ActivityDtos {
             String payload,
             Instant createdAt
     ) {
-        public static View of(WorkspaceActivity activity, String actorName) {
+        public static View of(WorkspaceActivity activity, String actorName, String actorAvatarUrl) {
             return new View(
                     activity.id(),
                     activity.workspaceId(),
                     activity.actorId(),
                     actorName,
+                    actorAvatarUrl,
                     activity.type(),
                     activity.description(),
                     activity.projectId(),

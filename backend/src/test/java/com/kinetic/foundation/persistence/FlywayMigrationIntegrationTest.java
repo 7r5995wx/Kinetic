@@ -132,4 +132,40 @@ class FlywayMigrationIntegrationTest {
             jdbcTemplate.update("DELETE FROM users WHERE id = ?", userId);
         }
     }
+
+    @Test
+    void seventhMigrationCreatesMediaAssetsAndProfileBrandingColumns() {
+        Integer tableCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) = 'media_assets'",
+                Integer.class
+        );
+        assertThat(tableCount).isEqualTo(1);
+
+        for (String col : new String[]{
+                "id", "purpose", "owner_id", "uploaded_by", "content_type",
+                "size_bytes", "width", "height", "content", "created_at"
+        }) {
+            Integer colCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = 'media_assets' AND LOWER(COLUMN_NAME) = ?",
+                    Integer.class,
+                    col
+            );
+            assertThat(colCount).as("Column " + col + " should exist in media_assets").isEqualTo(1);
+        }
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = 'users' AND LOWER(COLUMN_NAME) = 'avatar_media_id'",
+                Integer.class
+        )).isEqualTo(1);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = 'workspaces' AND LOWER(COLUMN_NAME) = 'description'",
+                Integer.class
+        )).isEqualTo(1);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE LOWER(TABLE_NAME) = 'workspaces' AND LOWER(COLUMN_NAME) = 'logo_media_id'",
+                Integer.class
+        )).isEqualTo(1);
+    }
 }

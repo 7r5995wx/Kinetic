@@ -2,7 +2,7 @@
 
 ## Decision
 
-Kinetic starts as a deployable modular monolith: one Next.js frontend and one Spring Boot backend backed by one PostgreSQL database. It is deliberately not a microservice system. The backend is organized by feature (`identity`, `workspace`, `project`, `task`, `comment`, `activity`, `invitation`, `realtime`) with controller, DTO, service, repository, and domain layers within each feature.
+Kinetic starts as a deployable modular monolith: one Next.js frontend and one Spring Boot backend backed by one PostgreSQL database. It is deliberately not a microservice system. The backend is organized by feature (`identity`, `workspace`, `media`, `project`, `task`, `comment`, `activity`, `invitation`, `realtime`) with controller, DTO, service, repository, and domain layers within each feature.
 
 ```text
 Browser ── HTTPS ──> Vercel / Next.js
@@ -18,8 +18,9 @@ The browser never connects directly to PostgreSQL. PostgreSQL records all author
 
 | Module | Owns | May depend on |
 | --- | --- | --- |
-| identity | user profile, password credentials, session integration | shared errors/audit |
-| workspace | workspaces, membership, roles | identity |
+| identity | user profile, display name/avatar linkage, password credentials, session integration | media, shared errors/audit |
+| workspace | workspaces, branding/logo management, membership, roles | identity, media, activity |
+| media | binary media storage (`MediaStorage`/`PostgresMediaStorage`), magic-byte image sanitization and resizing | shared errors/audit |
 | project | projects, ordered columns | workspace |
 | task | tasks, ordering, search/filter, optimistic locking | project, workspace |
 | comment | task comments | task, workspace |

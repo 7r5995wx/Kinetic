@@ -35,6 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import { useToast } from "@/components/ui/toast";
 import { workspaceApi, projectApi, ApiError } from "@/lib/api/client";
 import { ProjectView, WorkspaceView } from "@/types/api";
@@ -161,13 +162,26 @@ export default function WorkspaceOverviewPage({
       <div className="space-y-6">
         {/* Workspace Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b pb-5">
-          <div className="space-y-1">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              {workspace ? workspace.name : "Workspace Overview"}
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              Workspace ID: <code className="font-mono">{params.workspaceId}</code>
-            </p>
+          <div className="flex items-start gap-3.5 min-w-0">
+            <WorkspaceLogo
+              name={workspace?.name}
+              logoUrl={workspace?.logoUrl}
+              size="lg"
+              className="mt-0.5"
+            />
+            <div className="space-y-1 min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">
+                {workspace ? workspace.name : "Workspace Overview"}
+              </h1>
+              {workspace?.description && (
+                <p className="text-sm text-muted-foreground max-w-2xl">
+                  {workspace.description}
+                </p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Workspace ID: <code className="font-mono">{params.workspaceId}</code>
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

@@ -4,8 +4,7 @@ import com.kinetic.activity.api.ActivityDtos;
 import com.kinetic.activity.domain.WorkspaceActivity;
 import com.kinetic.activity.repository.WorkspaceActivityRepository;
 import com.kinetic.foundation.security.AuthenticatedUser;
-import com.kinetic.identity.domain.UserAccount;
-import com.kinetic.identity.repository.UserAccountRepository;
+import com.kinetic.identity.service.UserProfileLookup;
 import com.kinetic.realtime.event.RealtimeEvent;
 import com.kinetic.realtime.event.RealtimeEventPublisher;
 import com.kinetic.workspace.service.WorkspaceAccess;
@@ -18,10 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Service
 public class ActivityService {
@@ -30,20 +26,20 @@ public class ActivityService {
 
     private final WorkspaceActivityRepository activities;
     private final WorkspaceAccess access;
-    private final UserAccountRepository users;
+    private final UserProfileLookup userLookup;
     private final AuthenticatedUser current;
     private final RealtimeEventPublisher eventPublisher;
 
     public ActivityService(
             WorkspaceActivityRepository activities,
             WorkspaceAccess access,
-            UserAccountRepository users,
+            UserProfileLookup userLookup,
             AuthenticatedUser current,
             RealtimeEventPublisher eventPublisher
     ) {
         this.activities = activities;
         this.access = access;
-        this.users = users;
+        this.userLookup = userLookup;
         this.current = current;
         this.eventPublisher = eventPublisher;
     }
@@ -77,9 +73,9 @@ public class ActivityService {
         access.member(workspaceId, current.id());
 
         Page<WorkspaceActivity> page = activities.findAllByWorkspaceIdOrderByCreatedAtDescIdDesc(workspaceId, pageable);
-        Map<UUID, String> actorNames = resolveActorNames(page.getContent());
+        Map<UUID, UserProfileLookup.UserSummary> actors = resolveActorSummaries(page.getContent());
 
-        return page.map(a -> ActivityDtos.View.of(a, getActorDisplayName(a.actorId(), actorNames)));
+        return page.map(a -> toActivityView(a, actors));
     }
 
     @Transactional(readOnly = true)
@@ -88,10 +84,10 @@ public class ActivityService {
 
         Pageable pageable = PageRequest.of(0, MAX_EXPORT_LIMIT, Sort.by("createdAt").descending().and(Sort.by("id").descending()));
         List<WorkspaceActivity> list = activities.findAllByWorkspaceIdOrderByCreatedAtDescIdDesc(workspaceId, pageable).getContent();
-        Map<UUID, String> actorNames = resolveActorNames(list);
+        Map<UUID, UserProfileLookup.UserSummary> actors = resolveActorSummaries(list);
 
         return list.stream()
-                .map(a -> ActivityDtos.View.of(a, getActorDisplayName(a.actorId(), actorNames)))
+                .map(a -> toActivityView(a, actors))
                 .toList();
     }
 
@@ -147,20 +143,18 @@ public class ActivityService {
         return clean;
     }
 
-    private Map<UUID, String> resolveActorNames(List<WorkspaceActivity> list) {
-        Set<UUID> actorIds = list.stream()
-                .map(WorkspaceActivity::actorId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        return users.findAllById(actorIds).stream()
-                .collect(Collectors.toMap(UserAccount::id, UserAccount::displayName));
+    private Map<UUID, UserProfileLookup.UserSummary> resolveActorSummaries(List<WorkspaceActivity> list) {
+        return userLookup.findSummaries(list.stream().map(WorkspaceActivity::actorId).toList());
     }
 
-    private String getActorDisplayName(UUID actorId, Map<UUID, String> actorNames) {
-        if (actorId == null) {
-            return "System";
+    private ActivityDtos.View toActivityView(WorkspaceActivity activity, Map<UUID, UserProfileLookup.UserSummary> actors) {
+        if (activity.actorId() == null) {
+            return ActivityDtos.View.of(activity, "System", null);
         }
-        return actorNames.getOrDefault(actorId, "Former Member");
+        UserProfileLookup.UserSummary summary = actors.get(activity.actorId());
+        if (summary == null) {
+            return ActivityDtos.View.of(activity, "Former Member", null);
+        }
+        return ActivityDtos.View.of(activity, summary.displayName(), summary.avatarUrl());
     }
 }

@@ -7,11 +7,13 @@ import com.kinetic.foundation.security.AuthenticatedUser;
 import com.kinetic.identity.domain.UserAccount;
 import com.kinetic.identity.repository.UserAccountRepository;
 import com.kinetic.identity.service.EmailNormalizer;
+import com.kinetic.identity.service.UserProfileLookup;
 import com.kinetic.invitation.api.InvitationDtos;
 import com.kinetic.invitation.domain.InvitationStatus;
 import com.kinetic.invitation.domain.WorkspaceInvitation;
 import com.kinetic.invitation.email.InvitationEmailSender;
 import com.kinetic.invitation.repository.WorkspaceInvitationRepository;
+import com.kinetic.media.api.MediaUrls;
 import com.kinetic.workspace.domain.Workspace;
 import com.kinetic.workspace.domain.WorkspaceMembership;
 import com.kinetic.workspace.repository.WorkspaceMembershipRepository;
@@ -42,6 +44,7 @@ public class InvitationService {
     private final WorkspaceRepository workspaces;
     private final WorkspaceMembershipRepository memberships;
     private final UserAccountRepository users;
+    private final UserProfileLookup userLookup;
     private final WorkspaceAccess access;
     private final AuthenticatedUser current;
     private final InvitationTokenService tokenService;
@@ -53,6 +56,7 @@ public class InvitationService {
             WorkspaceRepository workspaces,
             WorkspaceMembershipRepository memberships,
             UserAccountRepository users,
+            UserProfileLookup userLookup,
             WorkspaceAccess access,
             AuthenticatedUser current,
             InvitationTokenService tokenService,
@@ -63,6 +67,7 @@ public class InvitationService {
         this.workspaces = workspaces;
         this.memberships = memberships;
         this.users = users;
+        this.userLookup = userLookup;
         this.access = access;
         this.current = current;
         this.tokenService = tokenService;
@@ -135,7 +140,7 @@ public class InvitationService {
                 "{\"email\":\"" + escapeJson(saved.email()) + "\",\"role\":\"" + saved.role() + "\"}"
         );
 
-        return InvitationDtos.AdminView.of(saved, inviter.displayName());
+        return InvitationDtos.AdminView.of(saved, inviter.displayName(), MediaUrls.avatarUrl(inviter.avatarMediaId()));
     }
 
     @Transactional(readOnly = true)
@@ -143,10 +148,19 @@ public class InvitationService {
         access.require(workspaceId, current.id(), WorkspaceRole.OWNER, WorkspaceRole.ADMIN);
 
         List<WorkspaceInvitation> list = invitations.findAllByWorkspaceIdOrderByCreatedAtDesc(workspaceId);
-        Map<UUID, String> inviterNames = resolveUserDisplayNames(list);
+        Map<UUID, UserProfileLookup.UserSummary> inviters = userLookup.findSummaries(
+                list.stream().map(WorkspaceInvitation::invitedBy).toList()
+        );
 
         return list.stream()
-                .map(inv -> InvitationDtos.AdminView.of(inv, inviterNames.getOrDefault(inv.invitedBy(), "Former Member")))
+                .map(inv -> {
+                    UserProfileLookup.UserSummary inviter = inviters.get(inv.invitedBy());
+                    return InvitationDtos.AdminView.of(
+                            inv,
+                            inviter != null ? inviter.displayName() : "Former Member",
+                            inviter != null ? inviter.avatarUrl() : null
+                    );
+                })
                 .toList();
     }
 
@@ -233,7 +247,7 @@ public class InvitationService {
                 "{\"email\":\"" + escapeJson(saved.email()) + "\",\"role\":\"" + saved.role() + "\"}"
         );
 
-        return InvitationDtos.AdminView.of(saved, inviter.displayName());
+        return InvitationDtos.AdminView.of(saved, inviter.displayName(), MediaUrls.avatarUrl(inviter.avatarMediaId()));
     }
 
     @Transactional(readOnly = true)
@@ -313,16 +327,6 @@ public class InvitationService {
         } catch (DataIntegrityViolationException ex) {
             throw new ConflictException("A pending invitation already exists for this email address");
         }
-    }
-
-    private Map<UUID, String> resolveUserDisplayNames(List<WorkspaceInvitation> list) {
-        Set<UUID> userIds = list.stream()
-                .map(WorkspaceInvitation::invitedBy)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        return users.findAllById(userIds).stream()
-                .collect(Collectors.toMap(UserAccount::id, UserAccount::displayName));
     }
 
     private String escapeJson(String raw) {

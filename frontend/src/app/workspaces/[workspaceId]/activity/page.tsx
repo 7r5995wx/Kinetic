@@ -32,6 +32,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { useToast } from "@/components/ui/toast";
 import { workspaceApi, activityApi, ApiError } from "@/lib/api/client";
 import { ActivityView, WorkspaceView } from "@/types/api";
@@ -307,6 +308,11 @@ export default function WorkspaceActivityPage({
                   <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 flex-wrap">
+                        <UserAvatar
+                          name={item.actorName}
+                          avatarUrl={item.actorAvatarUrl}
+                          size="xs"
+                        />
                         <span className="text-xs font-semibold text-foreground">
                           {item.actorName}
                         </span>

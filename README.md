@@ -87,6 +87,12 @@ Session-based authentication interface with BCrypt password hashing, automatic s
 - **Public Rate-Limited Inspection**: Anonymous visitors can verify invitation validity prior to logging in or registering, protected against enumeration by a memory-bounded in-memory sliding window rate limiter (`10 requests / 60 seconds`, capped at 10,000 tracked IPs).
 - **Identity-Matched Redemption**: Acceptance requires an authenticated session matching the invited email address, with open-redirect-safe login/registration flows and UI prompts to switch accounts when logged in as another collaborator.
 
+### User Profiles, Avatars & Workspace Branding
+- **Personal Profiles**: Authenticated users can manage their display name (`/profile`), view their immutable account email, and upload, replace, or remove a custom avatar synced across navigation, comments, team tables, invitations, and activity feeds.
+- **Workspace Branding**: Workspace owners and admins can customize workspace name, description, and workspace logo in Workspace Settings, reflected across the workspace switcher, dashboard cards, and workspace overview header.
+- **Defense-in-Depth Image Sanitization**: Uploads are capped at 2 MB, verified by binary magic bytes (JPEG, PNG, WebP only), checked against dimension and megapixel decompression-bomb bounds before allocation, proportionally resized, and re-encoded to strip EXIF/ancillary metadata before storage in PostgreSQL via a `MediaStorage` abstraction.
+- **Scoped Media Retrieval**: Avatars and workspace logos are served behind authentication with shared-workspace/membership authorization, `Cache-Control: private`, and `X-Content-Type-Options: nosniff` (with crisp initials fallback when unset).
+
 ---
 
 ## 3. Technology Stack
@@ -152,13 +158,13 @@ flowchart TD
 ### Architectural Decisions
 
 1. **Why a Modular Monolith?**  
-   Avoids distributed transaction complexity, network latency, and operational overhead. Domain modules (`identity`, `workspace`, `project`, `task`, `comment`, `activity`, `invitation`, `realtime`) communicate through Java service interfaces within the same process.
+   Avoids distributed transaction complexity, network latency, and operational overhead. Domain modules (`identity`, `workspace`, `media`, `project`, `task`, `comment`, `activity`, `invitation`, `realtime`) communicate through Java service interfaces within the same process.
 2. **Why a Same-Origin REST Proxy?**  
    Modern browsers (Safari ITP, Firefox ETP, Chrome Privacy Sandbox) block cross-site third-party cookies by default. In production, Vercel rewrites `/api/v1/*` directly to Render, allowing session cookies to use `SameSite=Lax; Secure; HttpOnly`.
 3. **Why Single-Use WebSocket Tickets?**  
    Because WebSockets connect directly to Render (`wss://.../ws`) to maintain long-lived duplex connections, browser cookies would be treated as cross-site during the handshake. The frontend acquires a 60-second single-use ticket via the same-origin REST API and passes it in the STOMP `CONNECT` frame, where it is validated and immediately purged.
 4. **Why Flyway Migrations?**  
-   Hibernate `ddl-auto` is set to `validate`. Flyway executes versioned SQL migrations (`V1`–`V5` under `db/migration/` plus vendor-specific `V6` under `db/vendor/{vendor}/`) deterministically on application startup before JPA validation runs.
+   Hibernate `ddl-auto` is set to `validate`. Flyway executes versioned SQL migrations (`V1`–`V5` and `V7` under `db/migration/` plus vendor-specific `V6` under `db/vendor/{vendor}/`) deterministically on application startup before JPA validation runs.
 
 ### Engineering Documentation
 
@@ -276,8 +282,8 @@ Kinetic is deployed on cloud infrastructure using provider-managed environments:
 The codebase enforces strict test coverage across frontend and backend layers:
 
 ### Backend Testing (JUnit 5 & Spring Boot Test)
-- **99 tests passing** (0 failures, 0 errors).
-- Covers REST API contracts, service-level authorization, sole-owner safety logic, Flyway migrations, rate limiting, and STOMP security interceptors.
+- **113 tests passing** (0 failures, 0 errors).
+- Covers REST API contracts, service-level authorization, sole-owner safety logic, Flyway migrations, magic-byte image sanitization, profile & workspace branding isolation, rate limiting, and STOMP security interceptors.
 - CI executes all tests against a PostgreSQL 17 service container (`postgres:17-alpine`); local `./mvnw test` defaults to embedded H2 in PostgreSQL compatibility mode.
 
 ```bash
@@ -290,8 +296,8 @@ cd backend
 ```
 
 ### Frontend Testing (Vitest & React Testing Library)
-- **89 tests passing** across 22 test suites (0 failures).
-- Covers authentication flows, registration validation, board manipulation, optimistic concurrency conflict handling, STOMP reconnect logic, safe Markdown rendering, task comments, workspace activity stream, email invitations, and UI components.
+- **95 tests passing** across 24 test suites (0 failures).
+- Covers authentication flows, registration validation, profile & avatar management, workspace branding, board manipulation, optimistic concurrency conflict handling, STOMP reconnect logic, safe Markdown rendering, task comments, workspace activity stream, email invitations, and UI components.
 - Zero TypeScript compiler errors (`tsc --noEmit`).
 - Zero ESLint errors or warnings (`next lint`).
 
@@ -336,10 +342,10 @@ Every commit and pull request to `main` triggers automated GitHub Actions jobs:
 - [x] Task comments with safe Markdown preview and real-time thread synchronization
 - [x] Workspace audit activity stream and export (CSV & JSON)
 - [x] Transactional email invitations with cryptographic token hashing and role validation
+- [x] Custom user profiles, sanitized avatars, and workspace branding customization
 
 ### Planned Engineering Milestones
 - [ ] Redis-backed STOMP relay for multi-instance horizontal scaling
-- [ ] Custom user avatars and workspace branding customization
 
 ---
 

@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.ArrayList;
@@ -126,6 +129,29 @@ public class GlobalExceptionHandler {
                 ? exception.getMessage()
                 : "Too many requests. Please try again later.";
         return response(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", message, List.of(), request);
+    }
+
+    @ExceptionHandler(InvalidMediaException.class)
+    ResponseEntity<ApiError> handleInvalidMedia(InvalidMediaException exception, HttpServletRequest request) {
+        return response(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_MEDIA", exception.getMessage(), List.of(), request);
+    }
+
+    @ExceptionHandler({PayloadTooLargeException.class, MaxUploadSizeExceededException.class})
+    ResponseEntity<ApiError> handlePayloadTooLarge(Exception exception, HttpServletRequest request) {
+        String message = exception instanceof PayloadTooLargeException
+                ? exception.getMessage()
+                : "Uploaded file exceeds maximum allowed size of 2 MB";
+        return response(HttpStatus.CONTENT_TOO_LARGE, "PAYLOAD_TOO_LARGE", message, List.of(), request);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    ResponseEntity<ApiError> handleMissingPart(MissingServletRequestPartException exception, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, "MISSING_FILE", "File upload part '" + exception.getRequestPartName() + "' is required", List.of(), request);
+    }
+
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<ApiError> handleMultipartException(MultipartException exception, HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, "INVALID_MULTIPART", "Malformed multipart upload request", List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)

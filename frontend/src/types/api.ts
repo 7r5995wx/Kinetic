@@ -6,18 +6,33 @@ export interface UserResponse {
   id: string;
   displayName: string;
   email: string;
+  avatarUrl?: string | null;
   createdAt: string;
+}
+
+export interface ProfileUpdateRequest {
+  displayName: string;
 }
 
 export interface WorkspaceView {
   id: string;
   name: string;
+  description?: string | null;
+  logoUrl?: string | null;
   createdBy: string;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface WorkspaceBrandingUpdateRequest {
+  name: string;
+  description?: string | null;
 }
 
 export interface WorkspaceMemberView {
   userId: string;
+  displayName?: string;
+  avatarUrl?: string | null;
   role: WorkspaceRole;
 }
 
@@ -142,6 +157,7 @@ export interface CommentView {
   content: string;
   authorId: string;
   authorName: string;
+  authorAvatarUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -155,6 +171,7 @@ export interface ActivityView {
   workspaceId: string;
   actorId: string | null;
   actorName: string;
+  actorAvatarUrl?: string | null;
   type: string;
   description: string;
   projectId: string | null;
@@ -198,6 +215,7 @@ export interface WorkspaceInvitationAdminView {
   role: WorkspaceRole;
   invitedBy: string;
   inviterName: string;
+  inviterAvatarUrl?: string | null;
   status: InvitationStatus;
   createdAt: string;
   expiresAt: string;

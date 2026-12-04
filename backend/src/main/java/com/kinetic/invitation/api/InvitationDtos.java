@@ -32,13 +32,14 @@ public final class InvitationDtos {
             WorkspaceRole role,
             UUID invitedBy,
             String inviterName,
+            String inviterAvatarUrl,
             InvitationStatus status,
             Instant createdAt,
             Instant expiresAt,
             Instant acceptedAt,
             Instant revokedAt
     ) {
-        public static AdminView of(WorkspaceInvitation invitation, String inviterName) {
+        public static AdminView of(WorkspaceInvitation invitation, String inviterName, String inviterAvatarUrl) {
             return new AdminView(
                     invitation.id(),
                     invitation.workspaceId(),
@@ -46,6 +47,7 @@ public final class InvitationDtos {
                     invitation.role(),
                     invitation.invitedBy(),
                     inviterName,
+                    inviterAvatarUrl,
                     invitation.status(),
                     invitation.createdAt(),
                     invitation.expiresAt(),

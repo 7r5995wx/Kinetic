@@ -5,8 +5,7 @@ import com.kinetic.comment.domain.Comment;
 import com.kinetic.comment.repository.CommentRepository;
 import com.kinetic.foundation.error.NotFoundException;
 import com.kinetic.foundation.security.AuthenticatedUser;
-import com.kinetic.identity.domain.UserAccount;
-import com.kinetic.identity.repository.UserAccountRepository;
+import com.kinetic.identity.service.UserProfileLookup;
 import com.kinetic.project.domain.Project;
 import com.kinetic.project.service.ProjectService;
 import com.kinetic.realtime.event.RealtimeEvent;
@@ -23,9 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import com.kinetic.activity.service.ActivityService;
 
@@ -36,7 +33,7 @@ public class CommentService {
     private final TaskRepository tasks;
     private final ProjectService projects;
     private final WorkspaceAccess access;
-    private final UserAccountRepository users;
+    private final UserProfileLookup userLookup;
     private final AuthenticatedUser current;
     private final RealtimeEventPublisher eventPublisher;
     private final ActivityService activityService;
@@ -46,7 +43,7 @@ public class CommentService {
             TaskRepository tasks,
             ProjectService projects,
             WorkspaceAccess access,
-            UserAccountRepository users,
+            UserProfileLookup userLookup,
             AuthenticatedUser current,
             RealtimeEventPublisher eventPublisher,
             ActivityService activityService
@@ -55,7 +52,7 @@ public class CommentService {
         this.tasks = tasks;
         this.projects = projects;
         this.access = access;
-        this.users = users;
+        this.userLookup = userLookup;
         this.current = current;
         this.eventPublisher = eventPublisher;
         this.activityService = activityService;
@@ -82,11 +79,9 @@ public class CommentService {
                 "{\"taskTitle\":\"" + escapeJson(task.title()) + "\"}"
         );
 
-        String authorName = users.findById(current.id())
-                .map(UserAccount::displayName)
-                .orElse("Member");
+        UserProfileLookup.UserSummary author = userLookup.findSummary(current.id(), "Member");
 
-        return CommentDtos.View.of(saved, authorName);
+        return CommentDtos.View.of(saved, author.displayName(), author.avatarUrl());
     }
 
     private String escapeJson(String raw) {
@@ -105,14 +100,18 @@ public class CommentService {
 
         Page<Comment> page = comments.findAllByTaskIdOrderByCreatedAtAscIdAsc(taskId, pageable);
 
-        Set<UUID> authorIds = page.getContent().stream()
-                .map(Comment::authorId)
-                .collect(Collectors.toSet());
+        Map<UUID, UserProfileLookup.UserSummary> authors = userLookup.findSummaries(
+                page.getContent().stream().map(Comment::authorId).toList()
+        );
 
-        Map<UUID, String> authorNames = users.findAllById(authorIds).stream()
-                .collect(Collectors.toMap(UserAccount::id, UserAccount::displayName));
-
-        return page.map(c -> CommentDtos.View.of(c, authorNames.getOrDefault(c.authorId(), "Member")));
+        return page.map(c -> {
+            UserProfileLookup.UserSummary author = authors.get(c.authorId());
+            return CommentDtos.View.of(
+                    c,
+                    author != null ? author.displayName() : "Member",
+                    author != null ? author.avatarUrl() : null
+            );
+        });
     }
 
     @Transactional

@@ -48,7 +48,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { SafeMarkdown } from "@/components/ui/safe-markdown";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -565,14 +565,6 @@ export default function TaskDetailPage({
                     ) : (
                       <div className="space-y-4">
                         {comments.map((comment) => {
-                          const initials = comment.authorName
-                            ? comment.authorName
-                                .split(" ")
-                                .map((n) => n[0])
-                                .join("")
-                                .substring(0, 2)
-                                .toUpperCase()
-                            : "U";
                           const formattedDate = new Date(comment.createdAt).toLocaleString(undefined, {
                             dateStyle: "medium",
                             timeStyle: "short",
@@ -585,9 +577,11 @@ export default function TaskDetailPage({
                             >
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2.5">
-                                  <Avatar className="h-7 w-7 text-[11px]">
-                                    <AvatarFallback>{initials}</AvatarFallback>
-                                  </Avatar>
+                                  <UserAvatar
+                                    name={comment.authorName}
+                                    avatarUrl={comment.authorAvatarUrl}
+                                    size="sm"
+                                  />
                                   <div className="flex items-center gap-2">
                                     <span className="text-xs font-semibold text-foreground">
                                       {comment.authorName}

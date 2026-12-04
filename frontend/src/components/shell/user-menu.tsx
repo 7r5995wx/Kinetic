@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { LogOut, Settings, User } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { LogOut, User } from "lucide-react";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,12 +25,6 @@ export function UserMenu({ user: propUser }: UserMenuProps = {}) {
 
   const displayName = user?.displayName || "Guest";
   const email = user?.email || "anonymous@kinetic.local";
-  const initials = displayName
-    .split(" ")
-    .map((n: string) => n[0])
-    .join("")
-    .substring(0, 2)
-    .toUpperCase();
 
   return (
     <DropdownMenu>
@@ -38,26 +32,36 @@ export function UserMenu({ user: propUser }: UserMenuProps = {}) {
         className="flex items-center gap-2 rounded-full focus:outline-none focus:ring-2 focus:ring-ring"
         aria-label="Open user menu"
       >
-        <Avatar className="h-8 w-8 transition-transform hover:scale-105">
-          <AvatarFallback className="bg-primary/10 text-primary font-semibold text-xs">
-            {initials || "U"}
-          </AvatarFallback>
-        </Avatar>
+        <UserAvatar
+          name={displayName}
+          avatarUrl={user?.avatarUrl}
+          size="md"
+          className="h-8 w-8 transition-transform hover:scale-105"
+        />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent className="w-56" align="end">
         <DropdownMenuLabel className="font-normal">
-          <div className="flex flex-col space-y-1">
-            <p className="text-xs font-semibold leading-none">{displayName}</p>
-            <p className="text-[11px] leading-none text-muted-foreground truncate">
-              {email}
-            </p>
+          <div className="flex items-center gap-2.5">
+            <UserAvatar
+              name={displayName}
+              avatarUrl={user?.avatarUrl}
+              size="sm"
+            />
+            <div className="flex flex-col space-y-1 min-w-0">
+              <p className="text-xs font-semibold leading-none truncate">
+                {displayName}
+              </p>
+              <p className="text-[11px] leading-none text-muted-foreground truncate">
+                {email}
+              </p>
+            </div>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link
-            href="/dashboard"
+            href="/profile"
             className="flex items-center gap-2 cursor-pointer text-xs"
           >
             <User className="h-4 w-4" />
